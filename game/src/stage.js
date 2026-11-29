@@ -15,14 +15,16 @@ export function drawStage(ctx, frame) {
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, VIEW_W, GROUND_Y + 4);
 
-  const glow = ctx.createRadialGradient(960, 300, 10, 960, 300, 260);
+  /* The sun sits small and high on the right, clear of the fighters,
+     so it never sits behind a head and washes it out. */
+  const glow = ctx.createRadialGradient(1120, 165, 10, 1120, 165, 190);
   glow.addColorStop(0, PALETTE.sunGlow);
   glow.addColorStop(1, 'rgba(255, 180, 90, 0)');
   ctx.fillStyle = glow;
-  ctx.fillRect(640, 0, 640, 560);
+  ctx.fillRect(930, 0, 350, 355);
   ctx.fillStyle = PALETTE.sun;
   ctx.beginPath();
-  ctx.arc(960, 300, 52, 0, Math.PI * 2);
+  ctx.arc(1120, 165, 40, 0, Math.PI * 2);
   ctx.fill();
 
   drawBirds(ctx, frame);

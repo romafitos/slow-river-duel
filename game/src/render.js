@@ -1,13 +1,16 @@
-/* Rendering. One frame is: stage, range arcs for any swinging move,
-   both fighters, particles, floating damage numbers, then the HUD and
-   whichever screen sits on top. Screen shake offsets the whole world
-   a few pixels and decays, so a heavy hit lands visually without
-   blurring the screenshot. */
+/* Rendering. One frame is: stage, thin swing arcs for any swinging
+   move with a starburst at the contact point, both fighters, block
+   shields, particles, floating damage numbers, then the HUD and
+   whichever screen sits on top. During a fight the camera zooms 1.3x
+   into the action band and follows the fighters' midpoint, so the
+   pair fills the frame instead of floating in empty sky. No debug
+   overlays: no range fans, no hitbox boxes, no ground ruler, no
+   footer hint inside the canvas. */
 
-import { VIEW_W, VIEW_H, GROUND_Y } from './config.js';
+import { VIEW_W, VIEW_H, GROUND_Y, CAM_ZOOM, CAM_CY, FIGHTER_SCALE } from './config.js';
 import { drawStage } from './stage.js';
 import { drawFighter } from './sprites.js';
-import { attackBox } from './hitboxes.js';
+import { attackBox, hurtBox, boxesOverlap } from './hitboxes.js';
 import { drawHud, drawTitle, drawSelect, drawMatchEnd } from './hud.js';
 import { movePhase } from './frameData.js';
 
@@ -21,14 +24,30 @@ export function drawGame(ctx, game) {
     ctx.translate(sx, sy);
   }
 
+  /* Camera: full frame on menus, zoomed + following on fight/end.
+     The zoomed window is 985 world units wide; the centre clamps so
+     the stage edges stay in view when a fighter is pushed to a wall. */
+  const zoomed = game.screen === 'fight' || game.screen === 'end';
+  let camX = 640;
+  if (zoomed) {
+    const mid = (game.p1.x + game.p2.x) * 0.5;
+    const half = VIEW_W * 0.5 / CAM_ZOOM;
+    camX = Math.max(70 + half, Math.min(1210 - half, mid));
+    ctx.translate(VIEW_W * 0.5, CAM_CY);
+    ctx.scale(CAM_ZOOM, CAM_ZOOM);
+    ctx.translate(-camX, -CAM_CY);
+  }
+
   drawStage(ctx, game.frame);
 
   if (game.screen === 'fight' || game.screen === 'end') {
-    drawRangeArcs(ctx, game);
-    drawGroundRuler(ctx, game);
+    drawAttackArcs(ctx, game);
     drawFighter(ctx, game.p2, game.frame);
     drawFighter(ctx, game.p1, game.frame);
+    drawBlockShield(ctx, game.p1);
+    drawBlockShield(ctx, game.p2);
     game.particles.draw(ctx);
+    drawFloaters(ctx, game);
   } else if (game.screen === 'select') {
     game.particles.draw(ctx);
   }
@@ -50,77 +69,154 @@ export function drawGame(ctx, game) {
 
 function drawSelectFighters(ctx, game) {
   const ghost1 = {
-    kind: 'heron', x: 390, y: 418, facing: 1,
+    kind: 'heron', x: 390, y: 432, facing: 1,
     state: 'idle', stateFrame: game.frame, move: null, moveFrame: 0,
     hitFlash: 0, walkPhase: game.frame, lastMoveName: '',
   };
   const ghost2 = {
-    kind: 'tortoise', x: 890, y: 418, facing: -1,
+    kind: 'tortoise', x: 890, y: 432, facing: -1,
     state: 'idle', stateFrame: game.frame, move: null, moveFrame: 0,
     hitFlash: 0, walkPhase: game.frame, lastMoveName: '',
   };
-  drawFighter(ctx, ghost1, game.frame);
-  drawFighter(ctx, ghost2, game.frame);
+  drawFighter(ctx, ghost1, game.frame, 0.85);
+  drawFighter(ctx, ghost2, game.frame, 0.85);
 }
 
-function drawRangeArcs(ctx, game) {
-  drawOneArc(ctx, game.p1);
-  drawOneArc(ctx, game.p2);
+/* Thin swing arcs that follow the weapon's path, never a solid fan.
+   The arc runs from the beak tip (heron) or shell edge (tortoise) to
+   the contact point on the defender, and on active frames a starburst
+   bursts exactly where beak meets shell. */
+function drawAttackArcs(ctx, game) {
+  drawOneArc(ctx, game.p1, game.p2);
+  drawOneArc(ctx, game.p2, game.p1);
 }
 
-function drawOneArc(ctx, fighter) {
-  if (!fighter.move) return;
-  if (fighter.state !== 'attack') return;
-  const phase = movePhase(fighter.move, fighter.moveFrame);
+function drawOneArc(ctx, attacker, defender) {
+  if (!attacker.move) return;
+  if (attacker.state !== 'attack') return;
+  const phase = movePhase(attacker.move, attacker.moveFrame);
   if (phase === 'recovery') return;
-  const box = attackBox(fighter);
+  const box = attackBox(attacker);
   if (!box) return;
   const hot = phase === 'active';
-  const cx = fighter.x;
-  const cy = fighter.y - 60;
-  const reach = fighter.move.range + 40;
-  const sweep = hot ? 1.15 : 0.7;
-  const base = fighter.facing === 1 ? -0.5 : Math.PI - 0.65;
+  const origin = attackOrigin(attacker, phase);
+  const contact = contactPoint(attacker, defender, box);
+  const midX = (origin.x + contact.x) * 0.5;
+  const midY = Math.min(origin.y, contact.y) - 36;
+
   ctx.save();
-  ctx.globalAlpha = hot ? 0.5 : 0.22;
-  ctx.fillStyle = fighter.kind === 'heron' ? '#ffd23d' : '#ff8a3d';
+  ctx.globalAlpha = hot ? 0.9 : 0.35;
+  ctx.strokeStyle = attacker.kind === 'heron' ? '#ffe066' : '#ffb37d';
+  ctx.lineWidth = hot ? 4 : 2.5;
+  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.arc(cx, cy, reach, base, base + sweep * fighter.facing, fighter.facing === -1);
-  ctx.closePath();
-  ctx.fill();
-  ctx.globalAlpha = hot ? 0.95 : 0.45;
-  ctx.strokeStyle = fighter.kind === 'heron' ? '#ffe066' : '#ffb37d';
-  ctx.lineWidth = hot ? 5 : 3;
-  ctx.beginPath();
-  ctx.arc(cx, cy, reach, base, base + sweep * fighter.facing, fighter.facing === -1);
+  ctx.moveTo(origin.x, origin.y);
+  ctx.quadraticCurveTo(midX, midY, contact.x, contact.y);
   ctx.stroke();
-  ctx.globalAlpha = hot ? 0.85 : 0.4;
-  ctx.strokeStyle = '#fff6e8';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(box.x, box.y, box.w, box.h);
+  if (hot) {
+    ctx.globalAlpha = 0.95;
+    ctx.strokeStyle = '#fff6e8';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(origin.x, origin.y);
+    ctx.quadraticCurveTo(midX, midY, contact.x, contact.y);
+    ctx.stroke();
+    drawStarburst(ctx, contact.x, contact.y);
+  }
   ctx.restore();
 }
 
-function drawGroundRuler(ctx, game) {
-  const p1 = game.p1;
-  const p2 = game.p2;
-  const left = Math.min(p1.x, p2.x);
-  const right = Math.max(p1.x, p2.x);
+function attackOrigin(attacker, phase) {
+  const s = FIGHTER_SCALE;
+  if (attacker.kind === 'heron') {
+    const pull = phase === 'active' ? 34 : phase === 'startup' ? -26 : -10;
+    const dip = phase === 'active' ? 6 : 0;
+    return {
+      x: attacker.x + attacker.facing * (26 + pull + 56) * s,
+      y: attacker.y - (196 + dip) * s,
+    };
+  }
+  return {
+    x: attacker.x + attacker.facing * 78 * s,
+    y: attacker.y - 52 * s,
+  };
+}
+
+function contactPoint(attacker, defender, box) {
+  const hurt = hurtBox(defender);
+  const reachX = attacker.facing === 1 ? box.x + box.w : box.x;
+  let cx = reachX;
+  if (boxesOverlap(box, hurt)) {
+    cx = attacker.facing === 1 ? hurt.x : hurt.x + hurt.w;
+    cx = Math.max(box.x, Math.min(box.x + box.w, cx));
+  }
+  return { x: cx, y: box.y + box.h * 0.5 };
+}
+
+function drawStarburst(ctx, x, y) {
   ctx.save();
-  ctx.strokeStyle = 'rgba(255, 246, 232, 0.35)';
-  ctx.lineWidth = 2;
-  ctx.setLineDash([8, 8]);
+  ctx.translate(x, y);
+  ctx.strokeStyle = '#ffe066';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 8; i += 1) {
+    const a = i * Math.PI * 0.25 + 0.4;
+    const len = i % 2 === 0 ? 26 : 16;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * 6, Math.sin(a) * 6);
+    ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#fff6e8';
   ctx.beginPath();
-  ctx.moveTo(left, GROUND_Y + 26);
-  ctx.lineTo(right, GROUND_Y + 26);
+  ctx.arc(0, 0, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 224, 102, 0.9)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, 0, 12, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.fillStyle = 'rgba(255, 246, 232, 0.6)';
-  ctx.font = 'bold 14px Georgia, serif';
+  ctx.restore();
+}
+
+/* Block is a shield ring anchored on the body, not a floating label:
+   a cyan ellipse hugging the shell (or the heron's raised wing side),
+   so the head stays visible above it. */
+function drawBlockShield(ctx, fighter) {
+  if (fighter.state !== 'block' && fighter.state !== 'blockstun') return;
+  if (fighter.state === 'blockstun' && fighter.blockFlash <= 0) return;
+  const s = FIGHTER_SCALE;
+  const ring = fighter.kind === 'heron'
+    ? { cx: 0, cy: -112, rx: 44, ry: 66 }
+    : { cx: 0, cy: -52, rx: 92, ry: 62 };
+  ctx.save();
+  ctx.translate(fighter.x, fighter.y);
+  ctx.scale(fighter.facing * s, s);
+  ctx.fillStyle = 'rgba(143, 216, 255, 0.16)';
+  ctx.strokeStyle = '#8fd8ff';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.ellipse(ring.cx, ring.cy, ring.rx, ring.ry, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255, 246, 232, 0.85)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.ellipse(ring.cx, ring.cy, ring.rx - 6, ring.ry - 6, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawFloaters(ctx, game) {
+  ctx.save();
+  ctx.font = 'bold 26px Georgia, serif';
   ctx.textAlign = 'center';
-  const mid = (left + right) * 0.5;
-  ctx.fillText('GAP ' + Math.max(0, Math.round(right - left)) + ' px', mid, GROUND_Y + 48);
+  ctx.textBaseline = 'middle';
+  for (const f of game.floaters) {
+    ctx.globalAlpha = Math.max(0, Math.min(1, f.life / 30));
+    ctx.fillStyle = f.color;
+    ctx.fillText(f.text, f.x, f.y - (40 - f.life) * 0.4);
+  }
   ctx.restore();
   ctx.textAlign = 'left';
 }

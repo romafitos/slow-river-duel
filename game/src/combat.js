@@ -48,7 +48,8 @@ function tryStrike(game, attacker, defender) {
     addMeter(attacker, METER_ON_BLOCKED);
     addMeter(defender, METER_ON_TAKING_HIT * 0.5);
     game.particles.blockBurst(contactX, contactY, game.rng);
-    game.floaters.push({ x: contactX, y: contactY - 46, text: 'BLOCK', life: 34, color: '#8fd8ff' });
+    /* No floating BLOCK label: the block shield ring drawn on the
+       defender's body (render.js) is the block indicator. */
     game.sounds.block();
     game.hitstop = Math.max(game.hitstop, 2);
   } else {

@@ -6,7 +6,7 @@
    select and match-end screens are drawn here too. */
 
 import {
-  VIEW_W, VIEW_H, MAX_HP, METER_MAX, PALETTE,
+  VIEW_W, VIEW_H, GROUND_Y, CAM_ZOOM, CAM_CY, MAX_HP, METER_MAX, PALETTE,
   FIGHTER_NAMES, FIGHTER_TAGLINES,
 } from './config.js';
 import { secondsLeft } from './rounds.js';
@@ -14,9 +14,7 @@ import { secondsLeft } from './rounds.js';
 export function drawHud(ctx, game) {
   drawTopBar(ctx, game);
   drawMoveLabels(ctx, game);
-  drawFloaters(ctx, game);
   if (game.rounds.banner) drawBanner(ctx, game);
-  drawFooterHint(ctx, game);
 }
 
 function drawTopBar(ctx, game) {
@@ -33,8 +31,8 @@ function drawTopBar(ctx, game) {
   drawNameTag(ctx, VIEW_W - 36, y + barH + 8, 'P2 · ' + FIGHTER_NAMES[game.p2.kind], PALETTE.hudP2, true);
   drawPips(ctx, 36, y + barH + 34, game.p1.wins, PALETTE.hudP1, false);
   drawPips(ctx, VIEW_W - 36, y + barH + 34, game.p2.wins, PALETTE.hudP2, true);
-  drawMeter(ctx, 36, y + barH + 56, barW, game.p1, PALETTE.hudP1);
-  drawMeter(ctx, VIEW_W - 36 - barW, y + barH + 56, barW, game.p2, PALETTE.hudP2);
+  drawMeter(ctx, 36, y + barH + 56, barW, game.p1, PALETTE.hudP1, game.frame);
+  drawMeter(ctx, VIEW_W - 36 - barW, y + barH + 56, barW, game.p2, PALETTE.hudP2, game.frame);
 
   const cx = VIEW_W * 0.5;
   ctx.fillStyle = PALETTE.hudBack;
@@ -98,15 +96,22 @@ function drawPips(ctx, x, y, wins, color, right) {
   }
 }
 
-function drawMeter(ctx, x, y, w, fighter, color) {
+function drawMeter(ctx, x, y, w, fighter, color, frame) {
   const h = 12;
+  const frac = fighter.meter / METER_MAX;
+  /* A full meter pulses: a breathing gold glow around the bar, so a
+     ready special reads in a still frame, not just in motion. */
+  if (frac >= 1) {
+    const pulse = 0.5 + 0.5 * Math.sin(frame * 0.15);
+    ctx.fillStyle = 'rgba(255, 210, 61, ' + (0.22 + 0.18 * pulse).toFixed(3) + ')';
+    ctx.fillRect(x - 5, y - 5, w + 10, h + 10);
+  }
   ctx.fillStyle = 'rgba(20, 16, 31, 0.9)';
   ctx.fillRect(x, y, w, h);
-  const frac = fighter.meter / METER_MAX;
   ctx.fillStyle = frac >= 1 ? PALETTE.meterFull : color;
   ctx.fillRect(x, y, w * frac, h);
-  ctx.strokeStyle = PALETTE.textLight;
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = frac >= 1 ? PALETTE.meterFull : PALETTE.textLight;
+  ctx.lineWidth = frac >= 1 ? 3 : 1.5;
   ctx.strokeRect(x, y, w, h);
   ctx.font = 'bold 12px Georgia, serif';
   ctx.textAlign = 'left';
@@ -132,19 +137,6 @@ function drawOneMoveLabel(ctx, fighter, x) {
   ctx.fillRect(x - w * 0.5, 150, w, 32);
   ctx.fillStyle = '#ffe066';
   ctx.fillText(fighter.lastMoveName, x, 156);
-  ctx.textAlign = 'left';
-}
-
-function drawFloaters(ctx, game) {
-  ctx.font = 'bold 26px Georgia, serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  for (const f of game.floaters) {
-    ctx.globalAlpha = Math.max(0, Math.min(1, f.life / 30));
-    ctx.fillStyle = f.color;
-    ctx.fillText(f.text, f.x, f.y - (40 - f.life) * 0.4);
-  }
-  ctx.globalAlpha = 1;
   ctx.textAlign = 'left';
 }
 
@@ -174,20 +166,10 @@ function drawBanner(ctx, game) {
   ctx.restore();
 }
 
-function drawFooterHint(ctx, game) {
-  if (game.screen !== 'fight') return;
-  ctx.font = '15px Georgia, serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'bottom';
-  ctx.fillStyle = 'rgba(255, 246, 232, 0.75)';
-  ctx.fillText('P1: A/D move · W jump · S block · F jab · G lunge · V sweep · H special      P2: Arrows · , light · . heavy · M sweep · / special      N mute', VIEW_W * 0.5, VIEW_H - 8);
-  ctx.textAlign = 'left';
-}
-
 /* Screens drawn on top of the stage: title, fighter select, and the
    match-end card. The select screen shows both fighters at full size
    with their controls, so the two-player setup is readable in one
-   screenshot. */
+   screenshot. Two players is the headline: VS CPU is secondary. */
 
 export function drawTitle(ctx, game) {
   const cx = VIEW_W * 0.5;
@@ -225,18 +207,32 @@ export function drawSelect(ctx, game) {
   ctx.fillStyle = PALETTE.textLight;
   ctx.font = 'bold 52px Georgia, serif';
   ctx.fillText('CHOOSE YOUR FIGHTER', cx, 84);
-  ctx.font = '20px Georgia, serif';
+  /* Two players is the headline here: the subtitle and the mode line
+     both lead with 2 PLAYERS, VS CPU is the small alternative. */
+  ctx.font = 'bold 24px Georgia, serif';
   ctx.fillStyle = '#ffe066';
-  ctx.fillText(game.mode === 'cpu' ? 'VS CPU — pick your fighter, the river picks the other' : 'TWO PLAYERS — each side picks a fighter', cx, 122);
+  ctx.fillText(game.mode === 'cpu'
+    ? 'TWO PLAYERS, ONE KEYBOARD — EACH SIDE PICKS A FIGHTER'
+    : 'TWO PLAYERS — EACH SIDE PICKS A FIGHTER', cx, 122);
 
   drawFighterCard(ctx, 200, 160, 380, 400, 'heron', game, 'P1 — HERON');
-  drawFighterCard(ctx, 700, 160, 380, 400, 'tortoise', game, game.mode === 'cpu' ? 'CPU — TORTOISE' : 'P2 — TORTOISE');
+  drawFighterCard(ctx, 700, 160, 380, 400, 'tortoise', game, 'P2 — TORTOISE');
 
-  const modeLabel = game.mode === 'cpu' ? 'MODE: VS CPU  (press 2 for 2 PLAYERS)' : 'MODE: 2 PLAYERS  (press 1 for VS CPU)';
-  ctx.font = 'bold 22px Georgia, serif';
-  ctx.fillStyle = PALETTE.textLight;
-  ctx.fillText(modeLabel, cx, 592);
-  drawMenuButton(ctx, cx - 190, 620, 380, 52, 'FIGHT!  —  PRESS ENTER', game.p1Pick !== null);
+  ctx.font = 'bold 28px Georgia, serif';
+  if (game.mode === 'cpu') {
+    ctx.fillStyle = '#ffe066';
+    ctx.fillText('PRESS 2 FOR 2 PLAYERS', cx, 592);
+    ctx.font = '20px Georgia, serif';
+    ctx.fillStyle = 'rgba(255, 246, 232, 0.75)';
+    ctx.fillText('mode: VS CPU', cx, 620);
+  } else {
+    ctx.fillStyle = '#ffe066';
+    ctx.fillText('2 PLAYERS', cx, 592);
+    ctx.font = '20px Georgia, serif';
+    ctx.fillStyle = 'rgba(255, 246, 232, 0.75)';
+    ctx.fillText('press 1 for VS CPU', cx, 620);
+  }
+  drawMenuButton(ctx, cx - 190, 640, 380, 52, 'FIGHT!  —  PRESS ENTER', game.p1Pick !== null);
   ctx.textAlign = 'left';
 }
 
@@ -287,8 +283,11 @@ function drawMenuButton(ctx, x, y, w, h, label, lit) {
 export function drawMatchEnd(ctx, game) {
   const winner = game.rounds.matchWinner;
   if (!winner) return;
+  const loser = winner === game.p1 ? game.p2 : game.p1;
   const cx = VIEW_W * 0.5;
-  ctx.fillStyle = 'rgba(20, 16, 31, 0.5)';
+  /* Light dim only, so the winner in their win pose and the loser
+     flat on their back stay visible behind the card. */
+  ctx.fillStyle = 'rgba(20, 16, 31, 0.32)';
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -303,6 +302,25 @@ export function drawMatchEnd(ctx, game) {
   ctx.fillText(winner.kind === 'heron'
     ? 'Long reach and fast feet take the riverbank.'
     : 'The heavy shell outlasts the long beak.', cx, 316);
+  /* K.O. stamp over the loser, tilted like a rubber stamp. The loser
+     sits in zoomed world space, so convert to screen space with the
+     same camera the renderer uses. */
+  const half = VIEW_W * 0.5 / CAM_ZOOM;
+  const mid = (game.p1.x + game.p2.x) * 0.5;
+  const camX = Math.max(70 + half, Math.min(1210 - half, mid));
+  const loserWorldX = loser.x - loser.facing * 90;
+  const stampX = VIEW_W * 0.5 + (loserWorldX - camX) * CAM_ZOOM;
+  const stampY = CAM_CY + (GROUND_Y - 110 - CAM_CY) * CAM_ZOOM;
+  ctx.save();
+  ctx.translate(stampX, stampY);
+  ctx.rotate(-0.14);
+  ctx.font = 'bold 64px Georgia, serif';
+  ctx.strokeStyle = '#fff6e8';
+  ctx.lineWidth = 8;
+  ctx.strokeText('K.O.!', 0, 0);
+  ctx.fillStyle = '#ff5a3c';
+  ctx.fillText('K.O.!', 0, 0);
+  ctx.restore();
   drawMenuButton(ctx, cx - 190, 606, 380, 62, 'REMATCH — PRESS R', game.frame % 60 < 40);
   ctx.textAlign = 'left';
 }

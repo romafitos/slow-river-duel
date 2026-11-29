@@ -38,7 +38,7 @@ export const SHOT_DEFS = {
       game.p2.y = 578;
       game.p2.facing = -1;
       game.p2.hp = 78;
-      game.p2.meter = 35;
+      game.p2.meter = 100;
     },
     script(frame) {
       const p1 = blankInput();
@@ -57,7 +57,9 @@ export const SHOT_DEFS = {
     frames: 30,
     setup(game) {
       game.screen = 'select';
-      game.mode = 'cpu';
+      /* Two players is the headline of this game: the select shot
+         shows the 2 PLAYERS setup, VS CPU only as the small print. */
+      game.mode = '2p';
       game.p1Pick = 'heron';
       game.p2Pick = 'tortoise';
     },
@@ -80,7 +82,7 @@ export const SHOT_DEFS = {
       game.p1.y = 578;
       game.p1.facing = -1;
       game.p1.hp = 52;
-      game.p1.meter = 40;
+      game.p1.meter = 100;
       game.p2.x = 620;
       game.p2.y = 578;
       game.p2.facing = 1;
@@ -114,7 +116,7 @@ export const SHOT_DEFS = {
       game.p1.y = 578;
       game.p1.facing = 1;
       game.p1.hp = 100;
-      game.p1.meter = 80;
+      game.p1.meter = 100;
       game.p2.x = 700;
       game.p2.y = 578;
       game.p2.facing = -1;

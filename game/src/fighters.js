@@ -9,9 +9,11 @@ import {
 } from './config.js';
 import { moveById, moveTotalFrames, movePhase } from './frameData.js';
 
+/* Body sizes track the drawn sprites (old size x FIGHTER_SCALE), so
+   hurtboxes, pushboxes and attack reach match the pictures. */
 export const BODY = {
-  heron: { width: 62, height: 205, walk: WALK_HERON, weight: 1.0 },
-  tortoise: { width: 150, height: 108, walk: WALK_TORTOISE, weight: 1.7 },
+  heron: { width: 84, height: 277, walk: WALK_HERON, weight: 1.0 },
+  tortoise: { width: 203, height: 146, walk: WALK_TORTOISE, weight: 1.7 },
 };
 
 export function createFighter(kind, x, facing) {
@@ -24,6 +26,7 @@ export function createFighter(kind, x, facing) {
     hitFlash: 0, walkPhase: 0,
     koPose: 0, winPose: 0, lastMoveName: '',
     hitStunFrames: 0, blockStunFrames: 0,
+    prevX: x, _wasAir: true,
   };
 }
 
@@ -49,6 +52,8 @@ export function resetFighterForRound(fighter, x, facing) {
   fighter.lastMoveName = '';
   fighter.hitStunFrames = 0;
   fighter.blockStunFrames = 0;
+  fighter.prevX = x;
+  fighter._wasAir = true;
 }
 
 export function faceOpponent(fighter, foe) {

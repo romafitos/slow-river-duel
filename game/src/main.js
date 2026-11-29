@@ -98,6 +98,7 @@ export function stepGame(game, input1, input2) {
   updateFighter(game.p2, eff2, game.p1);
   if (live) resolveCombat(game);
   updateRounds(game);
+  spawnRiverRipples(game);
   if (game.rounds.phase === 'matchEnd' && game.screen === 'fight') {
     game.screen = 'end';
   }
@@ -111,6 +112,26 @@ function updateFloaters(game) {
     const f = game.floaters[i];
     f.life -= 1;
     if (f.life <= 0) game.floaters.splice(i, 1);
+  }
+}
+
+/* The river answers movement: a fighter sliding, walking or lunging
+   on the ground stirs a ripple on the water at their feet, and
+   landing from a jump splashes twice. Seeded through the game rng,
+   so scripted shots stay reproducible. */
+function spawnRiverRipples(game) {
+  if (game.screen !== 'fight') return;
+  for (const f of [game.p1, game.p2]) {
+    const dx = f.x - f.prevX;
+    f.prevX = f.x;
+    if (f.onGround && Math.abs(dx) > 0.3 && game.frame % 4 === 0) {
+      game.particles.ripple(f.x - f.facing * 24, GROUND_Y - 8, game.rng);
+    }
+    if (f.onGround && f._wasAir) {
+      game.particles.ripple(f.x - 20, GROUND_Y - 8, game.rng);
+      game.particles.ripple(f.x + 20, GROUND_Y - 8, game.rng);
+    }
+    f._wasAir = !f.onGround;
   }
 }
 
@@ -163,7 +184,7 @@ function handleScreenInput(game, keyboard) {
         if (game.mode === '2p') game.p2Pick = 'tortoise';
         else game.p1Pick = 'tortoise';
       }
-      if (pointIn(keyboard.mouseX, keyboard.mouseY, 450, 620, 380, 52) && game.p1Pick) {
+      if (pointIn(keyboard.mouseX, keyboard.mouseY, 450, 640, 380, 52) && game.p1Pick) {
         startFight(game);
         return;
       }

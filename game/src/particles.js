@@ -103,6 +103,20 @@ export class ParticleSystem {
     }
   }
 
+  /* River ripple: a flat expanding ring on the water where a fighter's
+     feet are, so the river reads as a mechanic — moving stirs the
+     current — not as wallpaper. */
+  ripple(x, y, rng) {
+    this.items.push({
+      kind: 'ripple',
+      x, y,
+      vx: 0, vy: 0,
+      life: 26, maxLife: 26,
+      size: 6 + rng() * 4,
+      hot: false,
+    });
+  }
+
   update() {
     for (let i = this.items.length - 1; i >= 0; i -= 1) {
       const p = this.items[i];
@@ -118,6 +132,8 @@ export class ParticleSystem {
         p.y += p.vy;
       } else if (p.kind === 'ring') {
         p.size += 3.2;
+      } else if (p.kind === 'ripple') {
+        p.size += 1.6;
       } else if (p.kind === 'dust') {
         p.x += p.vx;
         p.y += p.vy;
@@ -174,6 +190,13 @@ export class ParticleSystem {
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
         ctx.fill();
+      } else if (p.kind === 'ripple') {
+        ctx.strokeStyle = '#ffeec2';
+        ctx.globalAlpha = alpha * 0.85;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y, p.size * 2.4, p.size * 0.55, 0, 0, Math.PI * 2);
+        ctx.stroke();
       }
     }
     ctx.globalAlpha = 1;

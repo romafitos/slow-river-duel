@@ -8,9 +8,17 @@ export const GROUND_Y = 578;
 export const STAGE_LEFT = 70;
 export const STAGE_RIGHT = 1210;
 export const GRAVITY = 0.9;
-export const WALK_HERON = 3.4;
-export const WALK_TORTOISE = 2.6;
-export const JUMP_VEL = -15.5;
+/* Fighters are drawn 1.35x their old size and the camera zooms 1.3x
+   into the action band, so the pair fills the frame instead of
+   floating in empty sky: total visual scale ~1.75x. BODY, move
+   ranges and walk speeds are scaled by the same 1.35 so hitboxes
+   still match the pictures. */
+export const FIGHTER_SCALE = 1.35;
+export const CAM_ZOOM = 1.3;
+export const CAM_CY = 480;
+export const WALK_HERON = 4.6;
+export const WALK_TORTOISE = 3.5;
+export const JUMP_VEL = -18;
 export const MAX_HP = 100;
 export const ROUND_SECONDS = 60;
 export const ROUNDS_TO_WIN = 2;
@@ -45,6 +53,7 @@ export const PALETTE = {
   tortoiseShell: '#4d7a3d',
   tortoiseShellDark: '#33552a',
   tortoiseShellLight: '#7fae62',
+  tortoiseRim: '#d8f0a8',
   tortoiseSkin: '#d9a066',
   tortoiseBelly: '#e8c88f',
   spark: '#ffe066',

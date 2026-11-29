@@ -1,17 +1,18 @@
 /* Procedural sprites, part two: the tortoise, the knockout poses,
    and the shared draw entry used by the renderer. */
 
-import { PALETTE } from './config.js';
+import { PALETTE, FIGHTER_SCALE } from './config.js';
 import { movePhase } from './frameData.js';
 
-export function drawFighter(ctx, fighter, frame) {
+export function drawFighter(ctx, fighter, frame, scale) {
+  const s = scale === undefined ? FIGHTER_SCALE : scale;
   ctx.save();
   ctx.translate(fighter.x, fighter.y);
   /* A knocked-out fighter falls away from the winner, so the loser
      stays visible beside the winner instead of under their feet. */
   if (fighter.state === 'ko') ctx.translate(-fighter.facing * 90, 0);
   drawShadow(ctx, fighter);
-  ctx.scale(fighter.facing, 1);
+  ctx.scale(fighter.facing * s, s);
   if (fighter.state === 'ko') {
     if (fighter.kind === 'heron') drawHeronKo(ctx, fighter);
     else drawTortoiseKo(ctx, fighter);
@@ -184,6 +185,13 @@ function drawTortoise(ctx, fighter, frame) {
   ctx.ellipse(0, -52 + bob * 0.4, 78, 52, 0, 0, Math.PI);
   ctx.closePath();
   ctx.fill();
+  /* Bright rim light around the whole shell silhouette, so the dark
+     green dome never melts into the brown ground and grass. */
+  ctx.strokeStyle = PALETTE.tortoiseRim;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.ellipse(0, -52 + bob * 0.4, 78, 52, 0, 0, Math.PI * 2);
+  ctx.stroke();
   ctx.strokeStyle = PALETTE.tortoiseShellLight;
   ctx.lineWidth = 3;
   ctx.beginPath();
@@ -270,6 +278,7 @@ function drawHeronKo(ctx, fighter) {
   ctx.lineTo(108, -2);
   ctx.closePath();
   ctx.fill();
+  drawXEye(ctx, 100, -8);
   ctx.strokeStyle = PALETTE.heronLeg;
   ctx.lineWidth = 5;
   ctx.beginPath();
@@ -283,34 +292,77 @@ function drawHeronKo(ctx, fighter) {
   drawDizzyStars(ctx, 100, -40, fighter.stateFrame);
 }
 
+/* Knocked-out tortoise, flipped on its back: pale belly up, dark
+   shell flat on the ground, legs kicking the air, X eye, dizzy
+   stars. A pale sand patch under it lifts it off the brown ground,
+   so the loser reads at a glance instead of as a dark blob. */
 function drawTortoiseKo(ctx, fighter) {
+  ctx.fillStyle = '#d9c49a';
+  ctx.beginPath();
+  ctx.ellipse(0, -4, 112, 16, 0, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = PALETTE.tortoiseShellDark;
   ctx.beginPath();
-  ctx.ellipse(0, -14, 78, 26, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = PALETTE.tortoiseShell;
-  ctx.beginPath();
-  ctx.ellipse(0, -22, 66, 18, 0, Math.PI, Math.PI * 2);
+  ctx.ellipse(0, -12, 80, 24, 0, 0, Math.PI);
   ctx.closePath();
   ctx.fill();
+  ctx.fillStyle = PALETTE.tortoiseBelly;
+  ctx.beginPath();
+  ctx.ellipse(0, -20, 68, 20, 0, Math.PI, Math.PI * 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#b98d54';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-34, -34);
+  ctx.lineTo(34, -34);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(0, -40);
+  ctx.lineTo(0, -16);
+  ctx.stroke();
+  ctx.strokeStyle = PALETTE.tortoiseRim;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.ellipse(0, -20, 68, 20, 0, Math.PI, Math.PI * 2);
+  ctx.closePath();
+  ctx.stroke();
   ctx.fillStyle = PALETTE.tortoiseSkin;
-  const legs = [[-52, -30], [-18, -34], [18, -30], [52, -34]];
+  const legs = [[-56, -30], [-20, -38], [20, -38], [56, -30]];
   legs.forEach(function (leg) {
     ctx.beginPath();
-    ctx.ellipse(leg[0], leg[1], 12, 8, 0.4, 0, Math.PI * 2);
+    ctx.ellipse(leg[0], leg[1], 12, 9, 0.5, 0, Math.PI * 2);
     ctx.fill();
   });
-  drawDizzyStars(ctx, 0, -66, fighter.stateFrame);
+  ctx.fillStyle = PALETTE.tortoiseSkin;
+  ctx.beginPath();
+  ctx.ellipse(84, -26, 19, 13, 0.3, 0, Math.PI * 2);
+  ctx.fill();
+  drawXEye(ctx, 90, -30);
+  drawDizzyStars(ctx, 0, -72, fighter.stateFrame);
+  drawDizzyStars(ctx, 84, -58, fighter.stateFrame + 20);
+}
+
+function drawXEye(ctx, x, y) {
+  ctx.strokeStyle = '#1d1420';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x - 5, y - 5);
+  ctx.lineTo(x + 5, y + 5);
+  ctx.moveTo(x + 5, y - 5);
+  ctx.lineTo(x - 5, y + 5);
+  ctx.stroke();
 }
 
 function drawDizzyStars(ctx, x, y, frame) {
   ctx.fillStyle = '#ffe066';
-  for (let i = 0; i < 3; i += 1) {
-    const angle = frame * 0.08 + i * 2.1;
-    const sx = x + Math.cos(angle) * 22;
-    const sy = y + Math.sin(angle) * 8;
+  for (let i = 0; i < 5; i += 1) {
+    const angle = frame * 0.08 + i * 1.26;
+    const sx = x + Math.cos(angle) * 26;
+    const sy = y + Math.sin(angle) * 10;
     ctx.beginPath();
-    ctx.arc(sx, sy, 3.5, 0, Math.PI * 2);
+    ctx.arc(sx, sy, 4.5, 0, Math.PI * 2);
     ctx.fill();
   }
 }
