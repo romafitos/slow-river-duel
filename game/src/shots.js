@@ -29,7 +29,15 @@ export const SHOT_DEFS = {
       game.rounds.timerFrames = 42 * 60;
       game.rounds.banner = '';
       game.rounds.bannerSub = '';
-      game.p1.x = 440;
+      /* Aim fix (r1 iter2): p1 starts 115 units further back than
+         the old 440, so on the first active frame the lunge has
+         carried the beak tip to just LEFT of the starburst instead
+         of 95 units past it: beak tip -> starburst -> shell edge
+         reads as one strike line. Verified by headless sweep:
+         startX 325 gives tip (699,309), contact (725,394) on the
+         1280x720 frame; the blocked hit still lands on the first
+         active frame (moveFrame 10, hitstop freezes it there). */
+      game.p1.x = 325;
       game.p1.y = 578;
       game.p1.facing = 1;
       game.p1.hp = 100;
