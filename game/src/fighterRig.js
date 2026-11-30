@@ -29,12 +29,12 @@ function pivot(parent, x, y, z) {
 
 // A limb segment hanging down from its pivot.
 function segment(parent, len, w, material, taper = 0.85) {
-  const geo = new THREE.CylinderGeometry(w * taper, w, len, 6);
+  const geo = new THREE.CylinderGeometry(w * taper, w, len, 8);
   const m = part(geo, material, parent, 0, -len / 2, 0);
   return m;
 }
 
-const NECK = { heron: 0.5, rhino: 0.04, fox: 0.1, macaque: 0.06 };
+const NECK = { heron: 0.62, rhino: 0.04, fox: 0.1, macaque: 0.06 };
 
 export function buildFighterModel(def) {
   const b = def.body;
@@ -50,20 +50,29 @@ export function buildFighterModel(def) {
   const body = pivot(root, 0, 0, 0);
   const hips = pivot(body, 0, b.legLen, 0);
   const torso = pivot(hips, 0, 0, 0);
-  const tg = new THREE.BoxGeometry(b.torsoW, b.torsoH, b.torsoD);
-  part(tg, skin, torso, 0, b.torsoH / 2, 0);
+  // Rounded capsule torso (not a box), so the fighters read as characters rather than robots.
+  const tg = new THREE.CapsuleGeometry(0.5, 1, 4, 10);
+  part(tg, skin, torso, 0, b.torsoH / 2, 0).scale.set(b.torsoW * 1.05, b.torsoH / 2, b.torsoD * 1.05);
   // Sash or belt in the trim colour, so each fighter reads by colour even at thumbnail size.
-  part(new THREE.BoxGeometry(b.torsoW * 1.08, b.torsoH * 0.16, b.torsoD * 1.1), trim, torso, 0, b.torsoH * 0.12, 0);
-  part(new THREE.BoxGeometry(b.torsoW * 0.5, b.torsoH * 0.5, b.torsoD * 1.06), trim, torso, b.torsoW * 0.05, b.torsoH * 0.6, 0).scale.set(0.35, 1, 1);
+  part(new THREE.CylinderGeometry(0.5, 0.5, 1, 14), trim, torso, 0, b.torsoH * 0.16, 0).scale.set(b.torsoW * 1.0, b.torsoH * 0.14, b.torsoD * 1.0);
+  if (def.id !== 'heron') part(new THREE.BoxGeometry(b.torsoW * 0.5, b.torsoH * 0.5, b.torsoD * 1.06), trim, torso, b.torsoW * 0.05, b.torsoH * 0.6, 0).scale.set(0.35, 1, 1);
 
   const neck = pivot(torso, b.torsoW * 0.15, b.torsoH, 0);
   const nl = NECK[def.id];
-  if (nl > 0.08) part(new THREE.CylinderGeometry(0.06, 0.08, nl, 6), skin, neck, 0, nl / 2, 0);
-  const head = pivot(neck, 0, nl + b.headR * 0.8, 0);
-  const hg = new THREE.IcosahedronGeometry(b.headR, 1);
+  if (def.id === 'heron') {
+    // The heron's long S-curved neck, so the head stands clear above the shoulders.
+    const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, -0.05, 0), new THREE.Vector3(-0.08, nl * 0.32, 0), new THREE.Vector3(0.09, nl * 0.68, 0), new THREE.Vector3(0.02, nl + 0.04, 0)]);
+    part(new THREE.TubeGeometry(curve, 14, 0.07, 7, false), skin, neck, 0, 0, 0);
+  } else if (nl > 0.08) part(new THREE.CylinderGeometry(0.06, 0.08, nl, 6), skin, neck, 0, nl / 2, 0);
+  const head = pivot(neck, 0, nl + b.headR * (def.id === 'heron' ? 0.55 : 0.8), 0);
+  const hg = new THREE.IcosahedronGeometry(b.headR, 2);
   const skull = part(hg, skin, head, 0, 0, 0);
-  part(new THREE.SphereGeometry(b.headR * 0.16, 6, 4), eye, head, b.headR * 0.55, b.headR * 0.25, b.headR * 0.62);
-  part(new THREE.SphereGeometry(b.headR * 0.16, 6, 4), eye, head, b.headR * 0.55, b.headR * 0.25, -b.headR * 0.62);
+  // Big readable eyes: a white ring with a bold pupil on each side of the head.
+  const white = mat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.25 });
+  for (const z of [1, -1]) {
+    part(new THREE.SphereGeometry(b.headR * 0.3, 10, 8), white, head, b.headR * 0.5, b.headR * 0.22, z * b.headR * 0.6);
+    part(new THREE.SphereGeometry(b.headR * 0.2, 8, 6), eye, head, b.headR * 0.6, b.headR * 0.22, z * b.headR * 0.76);
+  }
   buildSpeciesParts(def, head, torso, hips, { skin, trim, dark, accent, skull });
 
   const arms = [];
@@ -75,7 +84,7 @@ export function buildFighterModel(def) {
     const elbow = pivot(shoulder, 0, -b.armLen * 0.5, 0);
     segment(elbow, b.armLen * 0.5, b.armW * 0.9, skin);
     part(new THREE.BoxGeometry(b.armW * 2.1, b.armW * 0.6, b.armW * 2.1), trim, elbow, 0, -b.armLen * 0.18, 0);
-    const fist = part(new THREE.IcosahedronGeometry(b.armW * 1.25, 0), def.id === 'heron' ? skin : dark, elbow, 0, -b.armLen * 0.5, 0);
+    const fist = part(new THREE.IcosahedronGeometry(b.armW * 1.25, 1), def.id === 'heron' ? skin : dark, elbow, 0, -b.armLen * 0.5, 0);
     if (def.id === 'heron') {
       // Wing feathers trail from the heron's arms.
       const feather = part(new THREE.BoxGeometry(0.05, b.armLen * 0.9, 0.34), skin, shoulder, -0.12, -b.armLen * 0.45, 0);
@@ -129,26 +138,38 @@ function buildGlow(def, root) {
 function buildSpeciesParts(def, head, torso, hips, m) {
   const r = def.body.headR;
   if (def.id === 'heron') {
-    // Long dagger beak (upper and lower mandible), black eye stripe and a trailing two-plume crest: a heron at a glance.
-    const beak = part(new THREE.ConeGeometry(r * 0.36, r * 4.0, 5), m.accent, head, r * 2.3, -r * 0.05, 0);
+    // Long dagger beak (upper and lower mandible, slightly open), black crown cap and a trailing three-plume crest.
+    const beak = part(new THREE.ConeGeometry(r * 0.38, r * 3.3, 8), m.accent, head, r * 2.45, r * 0.02, 0);
     beak.rotation.z = -Math.PI / 2;
-    const jaw = part(new THREE.ConeGeometry(r * 0.22, r * 3.0, 4), m.accent, head, r * 1.8, -r * 0.32, 0);
-    jaw.rotation.z = -Math.PI / 2 - 0.06;
-    part(new THREE.BoxGeometry(r * 1.4, r * 0.22, r * 1.9), m.dark, head, r * 0.1, r * 0.3, 0);
-    for (const [len, tilt] of [[r * 3.2, 0.45], [r * 2.4, 0.75]]) {
-      const plume = part(new THREE.ConeGeometry(r * 0.14, len, 4), m.dark, head, -r * 1.3, r * 0.35, 0);
+    const jaw = part(new THREE.ConeGeometry(r * 0.2, r * 2.7, 6), m.accent, head, r * 2.1, -r * 0.26, 0);
+    jaw.rotation.z = -Math.PI / 2 - 0.1;
+    part(new THREE.SphereGeometry(r * 0.5, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.3), m.dark, head, -r * 0.35, r * 0.5, 0).scale.set(1.3, 1, 0.9);
+    for (const [len, tilt, y] of [[r * 3.4, 0.35, 0.45], [r * 2.6, 0.6, 0.3], [r * 1.9, 0.85, 0.15]]) {
+      const plume = part(new THREE.ConeGeometry(r * 0.12, len, 5), m.dark, head, -r * 0.9 - len * 0.42, r * y, 0);
       plume.rotation.z = Math.PI / 2 + tilt;
     }
-    m.skull.scale.set(1.15, 0.9, 0.85);
-    const tail = part(new THREE.ConeGeometry(0.16, 0.6, 4), m.skin, hips, -0.32, 0.1, 0);
+    m.skull.scale.set(1.2, 0.92, 0.85);
+    // Teal wing panels folded along the white body.
+    for (const z of [1, -1]) {
+      const wing = part(new THREE.SphereGeometry(1, 12, 8), m.trim, torso, -def.body.torsoW * 0.22, def.body.torsoH * 0.5, z * (def.body.torsoD * 0.5 + 0.02));
+      wing.scale.set(def.body.torsoW * 0.45, def.body.torsoH * 0.3, 0.05);
+      wing.rotation.z = 0.35;
+    }
+    const tail = part(new THREE.ConeGeometry(0.16, 0.6, 6), m.skin, hips, -0.32, 0.1, 0);
     tail.rotation.z = Math.PI / 2 + 0.6;
   } else if (def.id === 'rhino') {
-    m.skull.scale.set(1.45, 0.95, 0.95);
-    const horn = part(new THREE.ConeGeometry(r * 0.36, r * 1.9, 5), m.accent, head, r * 1.35, r * 0.55, 0);
-    horn.rotation.z = -0.45;
-    const horn2 = part(new THREE.ConeGeometry(r * 0.2, r * 0.75, 5), m.accent, head, r * 0.7, r * 0.75, 0);
+    m.skull.scale.set(1.4, 0.95, 0.95);
+    // Big pale nose horn plus a small second horn, set on the snout so the silhouette reads from any angle.
+    const horn = part(new THREE.ConeGeometry(r * 0.4, r * 2.1, 8), m.accent, head, r * 1.38, r * 0.62, 0);
+    horn.rotation.z = -0.42;
+    const horn2 = part(new THREE.ConeGeometry(r * 0.22, r * 0.8, 7), m.accent, head, r * 0.72, r * 0.8, 0);
     horn2.rotation.z = -0.3;
-    for (const z of [1, -1]) part(new THREE.ConeGeometry(r * 0.16, r * 0.45, 4), m.skin, head, -r * 0.35, r * 0.95, z * r * 0.45);
+    // Snout block rounding the muzzle forward under the horn.
+    part(new THREE.SphereGeometry(r * 0.62, 10, 8), m.skin, head, r * 0.95, -r * 0.12, 0).scale.set(1.1, 0.85, 0.95);
+    for (const z of [1, -1]) {
+      const ear = part(new THREE.ConeGeometry(r * 0.2, r * 0.55, 6), m.skin, head, -r * 0.45, r * 0.95, z * r * 0.5);
+      ear.rotation.x = z * 0.35;
+    }
     // Red shoulder armour plates.
     for (const z of [1, -1]) {
       const pad = part(new THREE.BoxGeometry(0.5, 0.18, 0.42), m.trim, torso, 0, def.body.torsoH * 1.0, z * (def.body.torsoD / 2 + 0.12));
@@ -174,7 +195,7 @@ function buildSpeciesParts(def, head, torso, hips, m) {
   }
 }
 
-const IDLE = { lean: 0.08, drop: 0, sN: 0.5, eN: 1.5, sF: 0.25, eF: 1.7, hN: 0.28, kN: -0.45, hF: -0.22, kF: -0.35, head: 0, neck: 0, fall: 0, spin: 0 };
+const IDLE = { lean: 0.08, drop: 0, sN: 0.5, eN: 1.5, sF: 0.25, eF: 1.7, hN: 0.28, kN: -0.45, hF: -0.22, kF: -0.35, head: 0, neck: 0, fall: 0, spin: 0, turn: 0 };
 
 const POSES = {
   jab: [{ sN: 0.2, eN: 2.0, lean: 0.02 }, { sN: 1.6, eN: 0.02, lean: 0.2, sF: 0.1 }],
@@ -184,7 +205,7 @@ const POSES = {
   kickLow: [{ hN: 1.4, kN: -1.6, lean: 0.0 }, { hN: 0.75, kN: -0.05, lean: 0.12, drop: 0.08 }],
   sweep: [{ drop: 0.3, lean: 0.35, hN: 0.6, kN: -1.4, hF: -0.2, kF: -1.8 }, { drop: 0.5, lean: 0.55, hN: 1.5, kN: -0.02, hF: -0.4, kF: -2.1, sN: 1.0, eN: 0.2, sF: 2.4 }],
   beak: [{ lean: -0.1, neck: -0.3 }, { lean: 0.5, neck: 1, sN: -0.8, sF: -1.0, eN: 0.4, eF: 0.4 }],
-  beakHeavy: [{ lean: -0.35, neck: -0.6, sN: -1.2, sF: -1.4, eN: 0.3, eF: 0.3 }, { lean: 0.6, neck: 1.35, sN: -0.95, sF: -1.2, eN: 0.15, eF: 0.15, hN: 0.95, kN: -0.25, hF: -1.05, kF: -0.1 }],
+  beakHeavy: [{ lean: -0.35, neck: -0.6, sN: -1.2, sF: -1.4, eN: 0.3, eF: 0.3 }, { lean: 0.3, neck: 0.55, sN: -1.3, sF: -1.5, eN: 0.35, eF: 0.3, hN: 0.95, kN: -0.25, hF: -1.05, kF: -0.1 }],
   lunge: [{ lean: 0.3, drop: 0.25, neck: -0.2 }, { lean: 1.2, neck: 1.3, sN: -2.6, sF: -2.8, eN: 0, eF: 0, hF: -1.2, kF: -0.2, hN: 0.4 }],
   charge: [{ lean: 0.1, head: 0.3, drop: 0.2 }, { lean: 0.6, head: 0.5, sN: -0.9, sF: -1.1, eN: 0.6, eF: 0.6, hN: 0.8, hF: -0.9, kN: -0.6 }],
   spin: [{ drop: 0.15, lean: 0.25 }, { drop: 0.2, lean: 0.3, sN: 1.4, sF: 1.4, eN: 0.2, eF: 0.2, spin: 1 }],
@@ -226,7 +247,7 @@ export function poseFighter(model, f, tick) {
   } else if (s === 'block' || s === 'blockstun') {
     p = blend(IDLE, { sN: 1.25, eN: 2.0, sF: 1.05, eF: 2.1, lean: -0.12, drop: 0.12, hN: 0.45, kN: -0.7, head: 0.25 }, 1);
   } else if (s === 'hitstun') {
-    p = blend(IDLE, { lean: -0.45, head: -0.5, sN: -0.7, sF: -1.0, eN: 0.5, eF: 0.5, hN: 0.5, kN: -0.6 }, 1);
+    p = blend(IDLE, { lean: -0.45, head: -0.5, sN: -0.7, sF: -1.0, eN: 0.5, eF: 0.5, hN: 0.5, kN: -0.6, turn: 0.55 }, 1);
   } else if (s === 'knockdown' || s === 'ko') {
     const t = Math.min(1, f.stateFrame / 14);
     p = blend(IDLE, { fall: 1.48, sN: 2.6, sF: 2.2, eN: 0.3, eF: 0.4, hN: 0.4, kN: -0.3, hF: 0.1, kF: -0.6, head: -0.3 }, t);
@@ -250,12 +271,13 @@ function applyPose(m, p, f) {
   m.neck.rotation.z = -p.neck * 0.9;
   m.neck.position.x = b.torsoW * 0.15 + p.neck * (m.def.id === 'heron' ? 0.25 : 0.08);
   m.head.rotation.z = p.neck * 0.9 - p.head + p.lean * (m.def.id === 'heron' ? 1.0 : 0.4);
+  m.head.rotation.y = p.turn * (f.facing > 0 ? -1 : 1); // a flinch turns the face toward the camera
   m.arms[0].shoulder.rotation.z = p.sN; m.arms[0].elbow.rotation.z = p.eN;
   m.arms[1].shoulder.rotation.z = p.sF; m.arms[1].elbow.rotation.z = p.eF;
   m.legs[0].hip.rotation.z = p.hN + p.lean * 0.5; m.legs[0].knee.rotation.z = p.kN;
   m.legs[1].hip.rotation.z = p.hF + p.lean * 0.5; m.legs[1].knee.rotation.z = p.kF;
   const flash = f.flash > 0 ? 0.16 : f.armorFlash > 0 ? 0.8 : 0;
-  m.skin.emissiveIntensity = (m.def.id === 'heron' ? 0.02 : 0.12) + flash;
+  m.skin.emissiveIntensity = (m.def.id === 'heron' ? 0.22 : 0.12) + flash;
   m.skin.emissive.setHex(f.flash > 0 ? 0xff4a2a : f.armorFlash > 0 ? 0xffaa22 : m.def.colors.body);
   m.glow.material.opacity = f.meter >= 100 ? 0.55 + 0.35 * Math.sin(f.stateFrame * 0.3) : 0.35;
   m.glow.scale.setScalar(m.def.hurt.w * (f.meter >= 100 ? 1.5 : 1.1));

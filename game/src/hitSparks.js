@@ -109,4 +109,11 @@ export class HitSparks {
     for (const it of dead) { this.scene.remove(it.mesh); it.mesh.material.dispose(); }
     this.items = this.items.filter((it) => it.age < it.life);
   }
+
+  // Drop every effect older than maxAge ticks (screenshot scenes keep only the latest impact).
+  clearOlderThan(maxAge) {
+    for (const it of this.items) if (it.age > maxAge) it.age = it.life;
+    for (const it of this.items.filter((x) => x.age >= x.life)) { this.scene.remove(it.mesh); it.mesh.material.dispose(); }
+    this.items = this.items.filter((it) => it.age < it.life);
+  }
 }

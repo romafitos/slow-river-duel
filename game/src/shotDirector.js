@@ -19,8 +19,8 @@ const SCENES = {
   // Cover: heron's chain jab, jab, kick, heavy landing on rhino in the night dojo.
   clash(app) {
     app.startFight({ p1: fighterById('heron'), p2: fighterById('rhino'), arena: 'dojo', mode: '2p' });
-    app.shotFraming = { zoom: 1.12, height: -1.25, lookLift: 0.25, orbit: 1.3 }; // low three-quarter view, lanterns in frame
-    app.sparks.scale = 0.6; // compact flash on the beak tip so Rhino's head stays readable
+    app.shotFraming = { zoom: 1.2, height: -1.25, lookLift: 0.3, orbit: 1.3 }; // low three-quarter view, lanterns in frame
+    app.sparks.scale = 0.35; // compact flash on the beak tip so both heads stay readable
     const m = app.match;
     m.phase = 'fight'; m.phaseFrame = 40;
     m.clock = 41 * 60 + 20;
@@ -48,6 +48,7 @@ const SCENES = {
       app.renderNow(true, false); // HUD and camera follow every frame; only the final frame is drawn
     }
     app.hud.floaters = app.hud.floaters.slice(-1); // one damage number: the Spear Beak that just landed
+    app.sparks.clearOlderThan(6); // no leftover shards from the earlier jabs lying on the floor
     finish(app);
   },
 
