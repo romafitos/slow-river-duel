@@ -184,7 +184,7 @@ const POSES = {
   kickLow: [{ hN: 1.4, kN: -1.6, lean: 0.0 }, { hN: 0.75, kN: -0.05, lean: 0.12, drop: 0.08 }],
   sweep: [{ drop: 0.3, lean: 0.35, hN: 0.6, kN: -1.4, hF: -0.2, kF: -1.8 }, { drop: 0.5, lean: 0.55, hN: 1.5, kN: -0.02, hF: -0.4, kF: -2.1, sN: 1.0, eN: 0.2, sF: 2.4 }],
   beak: [{ lean: -0.1, neck: -0.3 }, { lean: 0.5, neck: 1, sN: -0.8, sF: -1.0, eN: 0.4, eF: 0.4 }],
-  beakHeavy: [{ lean: -0.35, neck: -0.6, sN: -1.2, sF: -1.4, eN: 0.3, eF: 0.3 }, { lean: 0.42, neck: 1.35, sN: -0.95, sF: -1.2, eN: 0.15, eF: 0.15, hN: 0.95, kN: -0.25, hF: -1.05, kF: -0.1 }],
+  beakHeavy: [{ lean: -0.35, neck: -0.6, sN: -1.2, sF: -1.4, eN: 0.3, eF: 0.3 }, { lean: 0.6, neck: 1.35, sN: -0.95, sF: -1.2, eN: 0.15, eF: 0.15, hN: 0.95, kN: -0.25, hF: -1.05, kF: -0.1 }],
   lunge: [{ lean: 0.3, drop: 0.25, neck: -0.2 }, { lean: 1.2, neck: 1.3, sN: -2.6, sF: -2.8, eN: 0, eF: 0, hF: -1.2, kF: -0.2, hN: 0.4 }],
   charge: [{ lean: 0.1, head: 0.3, drop: 0.2 }, { lean: 0.6, head: 0.5, sN: -0.9, sF: -1.1, eN: 0.6, eF: 0.6, hN: 0.8, hF: -0.9, kN: -0.6 }],
   spin: [{ drop: 0.15, lean: 0.25 }, { drop: 0.2, lean: 0.3, sN: 1.4, sF: 1.4, eN: 0.2, eF: 0.2, spin: 1 }],

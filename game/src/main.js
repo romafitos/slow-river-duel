@@ -84,8 +84,8 @@ export class FightApp {
       poseFighter(m, fake, this.tick + i * 13);
       m.body.rotation.y = -Math.PI / 2 + 0.75;
     });
-    this.camera.position.set(0, 1.25, 11.6);
-    this.camera.lookAt(0, 0.85, 0);
+    this.camera.position.set(0, 1.3, 12.8);
+    this.camera.lookAt(0, 0.9, 0);
   }
 
   startFight(cfg, seed = 1) {
