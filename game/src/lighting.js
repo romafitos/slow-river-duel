@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 
 const LOOKS = {
-  dojo: { hemi: [0x8a8aff, 0x3a2010, 0.75], key: [0xffd2a0, 1.5], keyPos: [4, 9, 7], rim: [0x7ad8ff, 1.5], lanternPower: 7, exposure: 1.15 },
+  dojo: { hemi: [0x8a8aff, 0x3a2010, 0.75], key: [0xffd2a0, 1.5], keyPos: [4, 9, 7], rim: [0x7ad8ff, 2.8], lanternPower: 9, exposure: 1.2 },
   river: { hemi: [0xffc8a0, 0x4a3a2a, 0.9], key: [0xffb070, 2.0], keyPos: [-6, 7, 6], rim: [0xff6aa0, 1.0], lanternPower: 3, exposure: 1.05 },
   bridge: { hemi: [0xdfefff, 0x5a5a6a, 1.0], key: [0xffffff, 1.7], keyPos: [5, 10, 8], rim: [0x9ac8ff, 1.0], lanternPower: 3, exposure: 1.0 },
 };
@@ -25,8 +25,11 @@ export function lightArena(scene, arena, renderer) {
   group.add(key);
   group.add(key.target);
   const rim = new THREE.DirectionalLight(look.rim[0], look.rim[1]);
-  rim.position.set(-2, 5, -9);
+  rim.position.set(-3, 6, -9);
   group.add(rim);
+  const rim2 = new THREE.DirectionalLight(look.rim[0], look.rim[1] * 0.6); // second rim from the other side
+  rim2.position.set(5, 4, -8);
+  group.add(rim2);
   const front = new THREE.DirectionalLight(0xffffff, 0.35); // soft fill from the camera side keeps faces readable
   front.position.set(0, 2, 10);
   group.add(front);

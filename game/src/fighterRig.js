@@ -34,7 +34,7 @@ function segment(parent, len, w, material, taper = 0.85) {
   return m;
 }
 
-const NECK = { heron: 0.42, rhino: 0.04, fox: 0.1, macaque: 0.06 };
+const NECK = { heron: 0.5, rhino: 0.04, fox: 0.1, macaque: 0.06 };
 
 export function buildFighterModel(def) {
   const b = def.body;
@@ -91,7 +91,29 @@ export function buildFighterModel(def) {
     legs.push({ hip, knee, foot });
   }
   root.traverse((o) => { if (o.isMesh) o.userData.baseEmissive = o.material.emissiveIntensity; });
+  addOutlines(root, def.colors.rim);
   return { root, body, hips, torso, neck, head, arms, legs, def, skin, trim, glow: buildGlow(def, root) };
+}
+
+// Inverted-hull outline: every body part gets a slightly inflated back-face copy in the fighter's rim colour, so the
+// silhouette stays crisp against any stage (a bright line on the night dojo, a dark one on the snow).
+const hullMats = new Map();
+function addOutlines(root, color) {
+  if (!hullMats.has(color)) hullMats.set(color, new THREE.MeshBasicMaterial({ color, side: THREE.BackSide, fog: false }));
+  const material = hullMats.get(color);
+  const meshes = [];
+  root.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  for (const m of meshes) {
+    const geo = m.geometry.clone();
+    const p = geo.attributes.position;
+    const n = geo.attributes.normal;
+    const t = 0.028;
+    for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + n.getX(i) * t, p.getY(i) + n.getY(i) * t, p.getZ(i) + n.getZ(i) * t);
+    const hull = new THREE.Mesh(geo, material);
+    hull.castShadow = false;
+    hull.userData.outline = true;
+    m.add(hull);
+  }
 }
 
 function buildGlow(def, root) {
@@ -107,18 +129,24 @@ function buildGlow(def, root) {
 function buildSpeciesParts(def, head, torso, hips, m) {
   const r = def.body.headR;
   if (def.id === 'heron') {
-    const beak = part(new THREE.ConeGeometry(r * 0.32, r * 3.4, 5), m.accent, head, r * 1.9, -r * 0.1, 0);
+    // Long dagger beak (upper and lower mandible), black eye stripe and a trailing two-plume crest: a heron at a glance.
+    const beak = part(new THREE.ConeGeometry(r * 0.36, r * 4.0, 5), m.accent, head, r * 2.3, -r * 0.05, 0);
     beak.rotation.z = -Math.PI / 2;
-    const crest = part(new THREE.ConeGeometry(r * 0.18, r * 2.4, 4), m.dark, head, -r * 1.2, r * 0.5, 0);
-    crest.rotation.z = Math.PI / 2 + 0.5;
+    const jaw = part(new THREE.ConeGeometry(r * 0.22, r * 3.0, 4), m.accent, head, r * 1.8, -r * 0.32, 0);
+    jaw.rotation.z = -Math.PI / 2 - 0.06;
+    part(new THREE.BoxGeometry(r * 1.4, r * 0.22, r * 1.9), m.dark, head, r * 0.1, r * 0.3, 0);
+    for (const [len, tilt] of [[r * 3.2, 0.45], [r * 2.4, 0.75]]) {
+      const plume = part(new THREE.ConeGeometry(r * 0.14, len, 4), m.dark, head, -r * 1.3, r * 0.35, 0);
+      plume.rotation.z = Math.PI / 2 + tilt;
+    }
     m.skull.scale.set(1.15, 0.9, 0.85);
     const tail = part(new THREE.ConeGeometry(0.16, 0.6, 4), m.skin, hips, -0.32, 0.1, 0);
     tail.rotation.z = Math.PI / 2 + 0.6;
   } else if (def.id === 'rhino') {
     m.skull.scale.set(1.45, 0.95, 0.95);
-    const horn = part(new THREE.ConeGeometry(r * 0.28, r * 1.3, 5), m.accent, head, r * 1.25, r * 0.35, 0);
-    horn.rotation.z = -0.5;
-    const horn2 = part(new THREE.ConeGeometry(r * 0.18, r * 0.6, 5), m.accent, head, r * 0.75, r * 0.6, 0);
+    const horn = part(new THREE.ConeGeometry(r * 0.36, r * 1.9, 5), m.accent, head, r * 1.35, r * 0.55, 0);
+    horn.rotation.z = -0.45;
+    const horn2 = part(new THREE.ConeGeometry(r * 0.2, r * 0.75, 5), m.accent, head, r * 0.7, r * 0.75, 0);
     horn2.rotation.z = -0.3;
     for (const z of [1, -1]) part(new THREE.ConeGeometry(r * 0.16, r * 0.45, 4), m.skin, head, -r * 0.35, r * 0.95, z * r * 0.45);
     // Red shoulder armour plates.
@@ -156,7 +184,7 @@ const POSES = {
   kickLow: [{ hN: 1.4, kN: -1.6, lean: 0.0 }, { hN: 0.75, kN: -0.05, lean: 0.12, drop: 0.08 }],
   sweep: [{ drop: 0.3, lean: 0.35, hN: 0.6, kN: -1.4, hF: -0.2, kF: -1.8 }, { drop: 0.5, lean: 0.55, hN: 1.5, kN: -0.02, hF: -0.4, kF: -2.1, sN: 1.0, eN: 0.2, sF: 2.4 }],
   beak: [{ lean: -0.1, neck: -0.3 }, { lean: 0.5, neck: 1, sN: -0.8, sF: -1.0, eN: 0.4, eF: 0.4 }],
-  beakHeavy: [{ lean: -0.35, neck: -0.6, sN: -1.6, sF: -1.8, eN: 0.3, eF: 0.3 }, { lean: 0.85, neck: 1.25, sN: -2.4, sF: -2.6, eN: 0.1, eF: 0.1, hN: 0.7, kN: -0.2, hF: -0.8 }],
+  beakHeavy: [{ lean: -0.35, neck: -0.6, sN: -1.2, sF: -1.4, eN: 0.3, eF: 0.3 }, { lean: 0.42, neck: 1.35, sN: -0.95, sF: -1.2, eN: 0.15, eF: 0.15, hN: 0.95, kN: -0.25, hF: -1.05, kF: -0.1 }],
   lunge: [{ lean: 0.3, drop: 0.25, neck: -0.2 }, { lean: 1.2, neck: 1.3, sN: -2.6, sF: -2.8, eN: 0, eF: 0, hF: -1.2, kF: -0.2, hN: 0.4 }],
   charge: [{ lean: 0.1, head: 0.3, drop: 0.2 }, { lean: 0.6, head: 0.5, sN: -0.9, sF: -1.1, eN: 0.6, eF: 0.6, hN: 0.8, hF: -0.9, kN: -0.6 }],
   spin: [{ drop: 0.15, lean: 0.25 }, { drop: 0.2, lean: 0.3, sN: 1.4, sF: 1.4, eN: 0.2, eF: 0.2, spin: 1 }],
@@ -226,7 +254,7 @@ function applyPose(m, p, f) {
   m.arms[1].shoulder.rotation.z = p.sF; m.arms[1].elbow.rotation.z = p.eF;
   m.legs[0].hip.rotation.z = p.hN + p.lean * 0.5; m.legs[0].knee.rotation.z = p.kN;
   m.legs[1].hip.rotation.z = p.hF + p.lean * 0.5; m.legs[1].knee.rotation.z = p.kF;
-  const flash = f.flash > 0 ? 0.32 : f.armorFlash > 0 ? 0.8 : 0;
+  const flash = f.flash > 0 ? 0.16 : f.armorFlash > 0 ? 0.8 : 0;
   m.skin.emissiveIntensity = (m.def.id === 'heron' ? 0.02 : 0.12) + flash;
   m.skin.emissive.setHex(f.flash > 0 ? 0xff4a2a : f.armorFlash > 0 ? 0xffaa22 : m.def.colors.body);
   m.glow.material.opacity = f.meter >= 100 ? 0.55 + 0.35 * Math.sin(f.stateFrame * 0.3) : 0.35;

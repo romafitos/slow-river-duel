@@ -26,6 +26,7 @@ export class HitSparks {
     this.hexGeo = new THREE.RingGeometry(0.75, 1, 6);
     this.shardGeo = new THREE.TetrahedronGeometry(0.09, 0);
     this.arcs = [];
+    this.scale = 1; // overall spark size; kept compact so the flash marks the contact point without hiding faces
   }
 
   add(mesh, life, update) {
@@ -35,7 +36,8 @@ export class HitSparks {
 
   hit(x, y, color, big, rng) {
     const z = 0.9;
-    const size = big ? 0.56 : 0.4;
+    const k = this.scale;
+    const size = (big ? 0.34 : 0.26) * k;
     const core = new THREE.Mesh(this.starGeo, additive(0xffffff));
     core.position.set(x, y, z + 0.02);
     core.rotation.z = rng() * Math.PI;
@@ -46,15 +48,15 @@ export class HitSparks {
     this.add(star, big ? 16 : 10, (m, t) => { m.scale.setScalar(size * (0.9 + t * 1.3)); m.material.opacity = 1 - t; m.rotation.z += 0.03; });
     const ring = new THREE.Mesh(this.ringGeo, additive(color));
     ring.position.set(x, y, z - 0.02);
-    this.add(ring, 18, (m, t) => { m.scale.setScalar(0.3 + t * (big ? 1.25 : 0.9)); m.material.opacity = 0.9 * (1 - t); });
+    this.add(ring, 18, (m, t) => { m.scale.setScalar(k * (0.2 + t * (big ? 0.7 : 0.5))); m.material.opacity = 0.9 * (1 - t); });
     const n = big ? 16 : 9;
     for (let i = 0; i < n; i++) {
       const s = new THREE.Mesh(this.shardGeo, additive(i % 3 ? color : 0xffffff));
       const a = rng() * Math.PI * 2;
-      const sp = 0.05 + rng() * (big ? 0.11 : 0.07);
+      const sp = (0.03 + rng() * (big ? 0.06 : 0.04)) * k;
       const v = { x: Math.cos(a) * sp, y: Math.sin(a) * sp + 0.03, z: (rng() - 0.5) * 0.08 };
       s.position.set(x, y, z);
-      s.scale.set(1, 3 + rng() * 3, 1);
+      s.scale.set(0.7 * k, (2 + rng() * 2) * k, 0.7 * k);
       s.rotation.z = a - Math.PI / 2;
       this.add(s, 18 + Math.floor(rng() * 10), (m, t) => { m.position.x += v.x; m.position.y += v.y; m.position.z += v.z; v.y -= 0.006; m.material.opacity = 1 - t; });
     }
@@ -95,7 +97,7 @@ export class HitSparks {
     arc.visible = true;
     arc.position.set(f.x + f.facing * m.from, cy, 0.7);
     arc.scale.set(f.facing * span, Math.max(0.5, (m.hi - m.lo) * 0.9 + 0.3), 1);
-    arc.material.opacity = hb ? 0.55 : 0.2;
+    arc.material.opacity = hb ? 0.24 : 0.12;
   }
 
   tick() {

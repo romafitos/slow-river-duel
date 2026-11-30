@@ -111,11 +111,16 @@ export class HudOverlay {
     let text = '', sub = '';
     if (match.phase === 'intro') { text = match.phaseFrame < 62 ? `ROUND ${match.round}` : 'FIGHT!'; sub = match.phaseFrame < 62 ? (match.wins[0] === 1 && match.wins[1] === 1 ? 'FINAL ROUND' : 'BEST OF 3') : ''; }
     else if (match.phase === 'fight' && match.phaseFrame < 30) text = 'FIGHT!';
-    else if (match.phase === 'ko') { text = match.koKind === 'TIME' ? 'TIME!' : 'K.O.'; sub = `${match.fighters[match.roundWinner].def.name} TAKES THE ROUND`; }
-    else if (match.phase === 'matchEnd') { text = 'K.O.'; sub = `${match.fighters[match.matchWinner].def.name} WINS THE MATCH`; }
+    else if (match.phase === 'ko') {
+      const w = match.roundWinner;
+      text = match.koKind === 'TIME' ? 'TIME!' : 'K.O.';
+      sub = match.wins[w] >= 2 ? `${match.fighters[w].def.name} WINS THE MATCH ${match.wins[w]}–${match.wins[1 - w]}` : `${match.fighters[w].def.name} TAKES THE ROUND`;
+    }
+    else if (match.phase === 'matchEnd') { const w = match.matchWinner; text = 'K.O.'; sub = `${match.fighters[w].def.name} WINS THE MATCH ${match.wins[w]}–${match.wins[1 - w]}`; }
     this.banner.textContent = text;
     this.banner.className = `banner ${text === 'K.O.' || text === 'TIME!' ? 'ko' : ''} ${text ? 'on' : ''}`;
     this.bannerSub.textContent = sub;
+    this.bannerSub.classList.toggle('match', sub.includes('MATCH'));
     this.bannerSub.style.opacity = sub ? '1' : '0';
     this.renderFloaters(camera, width, height);
     this.renderStats(match);

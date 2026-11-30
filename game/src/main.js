@@ -19,6 +19,8 @@ import { ROSTER } from './fighterRoster.js';
 import { runShot } from './shotDirector.js';
 
 const STEP_MS = 1000 / 60;
+// After a knockout the camera drops low and pushes in so the winner and the fallen fighter fill the frame.
+const KO_FRAMING = { zoom: 1.4, minDist: 4.2, height: -0.9, lookLift: -0.45 };
 const idleRaw = () => ({ left: false, right: false, up: false, block: false, presses: [] });
 
 export class FightApp {
@@ -39,6 +41,7 @@ export class FightApp {
     this.tick = 0;
     this.mode = 'select';
     this.paused = false;
+    this.shotFraming = null; // screenshot scenes may set a tighter camera framing
     this.resize();
     window.addEventListener('resize', () => this.resize());
   }
@@ -81,8 +84,8 @@ export class FightApp {
       poseFighter(m, fake, this.tick + i * 13);
       m.body.rotation.y = -Math.PI / 2 + 0.75;
     });
-    this.camera.position.set(0, 1.3, 13.5);
-    this.camera.lookAt(0, 0.6, 0);
+    this.camera.position.set(0, 1.25, 11.6);
+    this.camera.lookAt(0, 0.85, 0);
   }
 
   startFight(cfg, seed = 1) {
@@ -135,6 +138,14 @@ export class FightApp {
     if (this.mode === 'select') { this.poseLineup(); this.arena.animate(this.tick); }
     else {
       this.match.fighters.forEach((f, i) => poseFighter(this.models[i], f, this.tick));
+      const m = this.match;
+      const ending = (m.phase === 'ko' || m.phase === 'matchEnd') && (m.phase === 'matchEnd' || m.phaseFrame > 24);
+      if (ending) {
+        // Lean the K.O. close-up towards the fallen fighter, whose body lies away from the winner.
+        const w = m.phase === 'matchEnd' ? m.matchWinner : m.roundWinner;
+        const dir = Math.sign(m.fighters[1 - w].x - m.fighters[w].x) || 1;
+        this.director.setFraming({ ...KO_FRAMING, pan: dir * 1.0 });
+      } else this.director.setFraming(this.shotFraming);
       this.director.update(this.match.fighters, this.match.shake, this.tick, snap);
       this.training.update(this.match);
       this.hud.render(this.match, this.camera, this.width, this.height, { training: this.cfg.mode === 'training' });

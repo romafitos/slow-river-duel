@@ -68,17 +68,17 @@ function buildDojo(g, lanterns, movers, rng) {
   // Painted fighting circle on the floor boards.
   const ring = new THREE.Mesh(new THREE.RingGeometry(4.6, 4.8, 48), new THREE.MeshBasicMaterial({ color: 0xc98a3a, transparent: true, opacity: 0.35 }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; ring.scale.set(1.6, 0.5, 1); g.add(ring);
-  const wall = flat(0x2a1f3a);
+  const wall = flat(0x3a2c4c);
   box(g, 34, 6, 0.4, wall, 0, 3, -6.4);
   // Paper screens glow softly; kept dimmer than the fighters so the backdrop never competes with them.
-  const paper = new THREE.MeshStandardMaterial({ color: 0xc49860, emissive: 0xff9a40, emissiveIntensity: 0.26, flatShading: true });
+  const paper = new THREE.MeshStandardMaterial({ color: 0xc49860, emissive: 0xff9a40, emissiveIntensity: 0.3, flatShading: true });
   for (let i = -3; i <= 3; i++) box(g, 2.6, 2.6, 0.1, paper, i * 4, 2.6, -6.15, false);
   const wood = flat(0x6a2418);
   for (let i = -4; i <= 4; i++) box(g, 0.45, 6.5, 0.45, wood, i * 4 - 2, 3.1, -5.9);
   const roof = flat(0x1a1428);
   const eave = box(g, 36, 0.5, 3, roof, 0, 6.3, -5.4); eave.rotation.x = 0.25;
   box(g, 36, 0.25, 0.5, wood, 0, 5.8, -4.0);
-  for (const x of [-7.5, -3.8, 0, 3.8, 7.5]) lantern(g, lanterns, movers, x, 4.7, -3.6);
+  for (const x of [-7.5, -3.8, 0, 3.8, 7.5]) lantern(g, lanterns, movers, x, 3.9, -3.6);
   // Background moon and far rooftops.
   const moon = new THREE.Mesh(new THREE.CircleGeometry(2.4, 24), new THREE.MeshBasicMaterial({ color: 0xfff1c8, fog: false }));
   moon.position.set(9, 14, -40); g.add(moon);
@@ -134,7 +134,8 @@ function buildBridge(g, lanterns, movers, rng) {
   const plankA = flat(0x7a5a40), plankB = flat(0x6a4a32);
   for (let i = -20; i <= 20; i++) box(g, 0.48, 0.18, 3.2, i % 2 ? plankA : plankB, i * 0.5, -0.09, 0);
   const rope = flat(0xc8a878);
-  for (const z of [1.7, -1.7]) {
+  // Only the far hand-rope: a near rail would cross in front of the fighters.
+  for (const z of [-1.7]) {
     box(g, 22, 0.06, 0.06, rope, 0, 1.0, z, false);
     for (let i = -10; i <= 10; i += 2.5) box(g, 0.14, 1.1, 0.14, flat(0x4a3424), i, 0.5, z);
   }

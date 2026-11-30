@@ -63,7 +63,7 @@ node serve.ts        # then open http://localhost:8080 in desktop Chrome
 - `shotDirector.js`: deterministic `?shot=` scenes used for the screenshots
 - `seededRandom.js`: seeded RNG
 
-The screenshots in `screenshots/` are real headless-Chrome renders of `index.html?shot=<name>&seed=1` (listed in `shots.json`). Each scene runs the real simulation for a fixed number of frames.
+The screenshots in `screenshots/` are real headless-Chrome renders of `index.html?shot=<name>&seed=<n>` (listed in `shots.json`; the K.O. scene uses seed 87, a seeded CPU-vs-CPU match that FOX wins 2–1). Each scene runs the real simulation for a fixed number of frames.
 
 ## License
 
