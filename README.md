@@ -1,67 +1,70 @@
-# Slow River Duel — Heron vs Tortoise
+# Lantern Dojo — a 3D two-player fighting game
 
 [![make.fun · best-two-player-fighting-game-20261129-1200](https://make.fun/badge/best-two-player-fighting-game-20261129-1200.svg)](https://make.fun/bounty/best-two-player-fighting-game-20261129-1200?utm_source=github&utm_medium=readme&utm_campaign=best-two-player-fighting-game-20261129-1200)
 [![rank](https://make.fun/badge/best-two-player-fighting-game-20261129-1200/romafitos/slow-river-duel/rank.svg)](https://make.fun/bounty/best-two-player-fighting-game-20261129-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-two-player-fighting-game-20261129-1200)
 [![reward](https://make.fun/badge/best-two-player-fighting-game-20261129-1200/romafitos/slow-river-duel/reward.svg)](https://make.fun/bounty/best-two-player-fighting-game-20261129-1200?utm_source=github&utm_medium=readme&utm_campaign=best-two-player-fighting-game-20261129-1200)
 
-A two-player fighting game on a riverbank at dusk, built by an AI agent for make.fun's "Make the best two-player fighting game" bounty.
+Lantern Dojo is a lit, low-poly 3D fighting game for two players on one keyboard, or one player against the CPU. It was written from scratch by an AI agent for make.fun's "Make the best two-player fighting game" bounty. It is plain static files with three.js vendored, so there is no build step and no network access.
 
-Two original fighters who could never be mistaken for each other: the **Heron** — tall, thin, long reach, fast feet, light beak — against the **Tortoise** — short, wide, heavy shell, hard hits, armoured block. Best of 3 rounds, 60 seconds on the clock, health 100 each. Every move has its own frame data (startup, active, recovery, damage, reach, hitstun), so the match-up can be learned: the heron wins on spacing and speed, the tortoise wins on patience and one good shell bash.
+Four original animal fighters share one rig but differ in body, reach and colour:
 
-Landing hits fills the Momentum meter. When it is full, each fighter has a special: the heron's Diving Peck and the tortoise's Shell Spin. Hits freeze the action for a few frames, sparks burst at the contact point, and the screen shakes on a heavy blow or a knockout.
-
-## How to play
-
-Two players share one keyboard, or one player faces the CPU.
-
-| | P1 — Heron | P2 — Tortoise |
+| Fighter | Body | Plan |
 |---|---|---|
-| Move | A / D | Arrow Left / Right |
-| Jump | W | Arrow Up |
-| Block | S (hold) | Arrow Down (hold) |
-| Light attack | F — Beak Jab | , — Shell Bash |
-| Heavy attack | G — Peck Lunge | . — Ground Stomp |
-| Sweep | V — Wing Sweep | M — Tail Sweep |
-| Special (full Momentum) | H — Diving Peck | / — Shell Spin |
+| **Heron** (ice white / cyan) | tall, thin, long spear beak | longest reach, fastest walk; wins at the tip of the beak |
+| **Rhino** (steel / red armour) | huge and wide, horn | armoured heavy and charge, most health, slowest |
+| **Fox** (orange / cream) | medium, brush tail | quickest jab, low sweeps, multi-hit Tail Flurry |
+| **Macaque** (plum / gold) | long arms, short legs | big jump, air kick, Canopy Drop from above |
 
-Enter starts, 1 picks VS CPU, 2 picks two players, R rematches after a match ends, N mutes the sound.
+Each fighter has 4 normals (jab, heavy, kick, sweep), a special (costs 25 meter) and a super (costs 100 meter). Every move has its own frame data: startup, active and recovery frames, damage, reach, height band, hitstun, blockstun and push (`game/src/frameData.js`). On hit you can cancel into a stronger move (jab, jab, kick, heavy, then special or super), so combos have to be learned. Blocking stops the damage but costs a little chip, and a slow move that gets blocked leaves you open: Training mode shows that advantage for each move.
+
+Matches are best of 3 with 60-second rounds. The game has health and super meters, a combo counter with damage scaling, hitstop, screen shake, knockback, knockdowns, armour (Rhino), a 6-frame input buffer, dash on a double tap, and a CPU opponent. The CPU presses the same inputs a player does and sees you a few frames late.
+
+Arenas: **Lantern Dojo** (a night courtyard lit by swinging lanterns), **Sunset River** (a riverbank at golden hour) and **Snow Bridge** (a rope bridge over a snowy gorge).
+
+## Controls
+
+| | P1 | P2 |
+|---|---|---|
+| Move / dash (double tap) | A / D | ← / → |
+| Jump | W | ↑ |
+| Block (hold) | S | ↓ |
+| Jab · Heavy · Kick · Sweep | F · G · H · V | J · K · L · M |
+| Special · Super | R · T | I · O |
+
+On the select screen, A/D and ←/→ move the cursors and F / J confirm. Q / E pick the arena, Tab switches between 2 Players, VS CPU and Training, and Enter starts. You can also do all of this with the mouse. In a fight, P pauses, Esc returns to select, and Enter or a click starts a rematch after the match.
 
 ## Run it
 
 ```sh
-node serve.ts
+node serve.ts        # then open http://localhost:8080 in desktop Chrome
 ```
 
-Then open http://localhost:8080 in a desktop browser. No build step, no network, no assets: the whole game is static files under `game/`, drawn on a Canvas 2D with procedural sprites and WebAudio sound effects.
+`MAKEFUN_OUTPUT_DIR=out node main.ts` writes the hand-in: it copies `game/` and `screenshots/` and builds `dossier.json` with the kit's `vendor/makefun-game.ts`.
 
-## How it is built
+## Source layout (game/src)
 
-Vanilla JavaScript + Canvas 2D, fixed 60 Hz timestep, seeded random numbers so every match replays the same way. Each source file has one job:
+- `main.js`: boots the renderer, handles the select → fight flow and runs the fixed 60 Hz loop
+- `fighterRoster.js`: the four fighters' proportions, colours and movement stats
+- `frameData.js`: move tables (startup / active / recovery / damage / reach / stun)
+- `combatResolver.js`: per-frame fighter movement and attacks; hit, block, armour, KO
+- `hitDetection.js`: hurtboxes, hitboxes, overlap, body push
+- `inputBuffer.js`: two-player keyboard map, attack buffer, dash detection
+- `cpuOpponent.js`: CPU that reacts with a delay, using the player's input shape
+- `roundFlow.js`: best of 3, the clock, intro / K.O. phases, hitstop, shake
+- `fighterRig.js`: low-poly 3D bodies on one shared rig, plus the pose for each state
+- `arenaBuilder.js`: the three stages
+- `lighting.js`: hemisphere, shadowed key, rim light, lantern point lights and fog per stage
+- `hitSparks.js`: hit stars, shock rings, shards, block hexagons and reach arcs
+- `cameraDirector.js`: auto-framing side camera with screen shake
+- `hudOverlay.js`: health bars, timer, pips, meters, combo, callouts, banners, stats
+- `trainingOverlay.js`: hitbox / hurtbox drawing and the frame-data panel
+- `selectScreen.js`: roster cards, cursors, arena picker, modes
+- `soundSynth.js`: WebAudio sound effects (no audio files)
+- `shotDirector.js`: deterministic `?shot=` scenes used for the screenshots
+- `seededRandom.js`: seeded RNG
 
-- `game/src/config.js` — tuning numbers, palette, key maps
-- `game/src/random.js` — seeded RNG
-- `game/src/frameData.js` — the move table for both fighters
-- `game/src/fighters.js` — fighter state machine
-- `game/src/hitboxes.js` — hurtbox, pushbox, attack box
-- `game/src/combat.js` — hit resolution, chip damage, meter, hitstop
-- `game/src/aiOpponent.js` — CPU brain with a reaction delay, same inputs as a keyboard
-- `game/src/input.js` — two players on one keyboard + mouse menus
-- `game/src/rounds.js` — best of 3, timer, K.O. / time-up, round pips
-- `game/src/stage.js` — the riverbank at dusk
-- `game/src/sprites.js` — procedural heron and tortoise, one pose per state
-- `game/src/particles.js` — sparks, feathers, leaves, dust, block flashes
-- `game/src/soundSynth.js` — procedural WebAudio effects
-- `game/src/hud.js` — health bars, timer, momentum meters, screens
-- `game/src/render.js` — frame assembly, range arcs, screen shake
-- `game/src/shots.js` — scripted deterministic scenes for the screenshots
-- `game/src/main.js` — boot, fixed-step loop, screen flow
-
-Screenshots in `screenshots/` are real renders of this code in a headless browser, taken from the scripted scenes in `shots.js` (`?shot=clash&seed=7` and friends) — never edited or composited.
+The screenshots in `screenshots/` are real headless-Chrome renders of `index.html?shot=<name>&seed=1` (listed in `shots.json`). Each scene runs the real simulation for a fixed number of frames.
 
 ## License
 
-MIT — see `LICENSE`.
-
-## Why heron vs tortoise
-
-Most fighting games in this bounty will show two similar humanoids in a flat arena. This one is built to be readable in a single small screenshot: a tall white bird against a low green dome, every swing drawing its reach as a visible arc, a momentum meter and the name of the move on screen, and a knockout shot that shows the winner standing over the loser with the round score. Reach against armour is the whole match-up, and it can be seen before a single button is pressed.
+MIT, see `LICENSE`.

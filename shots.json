@@ -1,1 +1,6 @@
-[{"name":"1-clash.jpg","query":"?shot=clash&seed=7"},{"name":"2-select.jpg","query":"?shot=select&seed=7"},{"name":"3-momentum.jpg","query":"?shot=momentum&seed=7"},{"name":"4-ko.jpg","query":"?shot=ko&seed=7"}]
+[
+  { "name": "1-clash.jpg", "query": "?shot=clash&seed=1" },
+  { "name": "2-select.jpg", "query": "?shot=select&seed=1" },
+  { "name": "3-training.jpg", "query": "?shot=training&seed=1" },
+  { "name": "4-ko.jpg", "query": "?shot=ko&seed=25" }
+]

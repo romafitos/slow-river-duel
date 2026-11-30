@@ -1,46 +1,18 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Dojo — a two-player 3D fighting game</title>
 <link rel="icon" href="data:,">
-<title>Slow River Duel — Heron vs Tortoise</title>
-<style>
-  html, body { margin: 0; padding: 0; background: #14101f; }
-  body {
-    font-family: Georgia, 'Times New Roman', serif;
-    color: #fff6e8;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    min-height: 100vh;
-  }
-  h1 { font-size: 22px; margin: 14px 0 4px; letter-spacing: 2px; }
-  h1 span { color: #ffd98a; }
-  p.sub { margin: 0 0 12px; font-size: 14px; color: #cbb59a; }
-  canvas {
-    width: 1280px;
-    height: 720px;
-    max-width: 96vw;
-    max-height: 78vh;
-    background: #2b1d4e;
-    border: 3px solid #5a4632;
-    border-radius: 6px;
-    image-rendering: auto;
-  }
-  div.controls { margin-top: 10px; font-size: 14px; color: #cbb59a; text-align: center; line-height: 1.7; }
-  div.controls b { color: #fff6e8; }
-</style>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
 <body>
-<h1>SLOW RIVER <span>DUEL</span> — HERON vs TORTOISE</h1>
-<p class="sub">A two-player fighting game on the riverbank at dusk. Best of 3 rounds, 60 seconds each.</p>
-<canvas id="game" width="1280" height="720"></canvas>
-<div class="controls">
-  <b>P1:</b> A/D move · W jump · S block · F beak jab · G peck lunge · V wing sweep · H diving peck (full momentum)<br>
-  <b>P2:</b> Arrow keys move/jump/block · , shell bash · . ground stomp · M tail sweep · / shell spin (full momentum)<br>
-  Enter: start &nbsp;·&nbsp; 1: vs CPU &nbsp;·&nbsp; 2: two players &nbsp;·&nbsp; R: rematch &nbsp;·&nbsp; N: mute
-</div>
-<script type="module" src="./src/main.js"></script>
+<canvas id="view"></canvas>
+<div id="hud"></div>
+<div id="framedata"></div>
+<div id="select"></div>
+<script type="module" src="src/main.js"></script>
 </body>
 </html>

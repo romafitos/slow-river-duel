@@ -1,41 +1,30 @@
-// Slow River Duel: tiny local dev server. Serves game/ on port 8080
-// so the game can be played and screenshotted in a desktop browser.
-// Node 22 standard library only, no network beyond localhost.
+// Tiny local static server for playing Lantern Dojo: node serve.ts [port], then open http://localhost:8080
+// Serves only files under game/ next to this file. Node standard library only.
 
 import { createServer } from 'node:http';
-import { readFileSync, existsSync } from 'node:fs';
-import { dirname, join, extname } from 'node:path';
+import { readFile, stat } from 'node:fs/promises';
+import { join, dirname, extname, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), 'game');
-const PORT = 8080;
-
-const TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
+const gameDir = join(dirname(fileURLToPath(import.meta.url)), 'game');
+const port = Number(process.argv[2] || process.env.PORT || 8080);
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml',
 };
 
-const server = createServer((req, res) => {
-  const url = new URL(req.url || '/', 'http://localhost');
-  let path = url.pathname === '/' ? '/index.html' : url.pathname;
-  const file = join(ROOT, path);
-  if (!file.startsWith(ROOT) || !existsSync(file)) {
-    res.writeHead(404, { 'content-type': 'text/plain' });
-    res.end('not found');
-    return;
+const server = createServer(async (req, res) => {
+  const urlPath = decodeURIComponent(new URL(req.url || '/', 'http://localhost').pathname);
+  let file = normalize(join(gameDir, urlPath));
+  if (!file.startsWith(gameDir + sep) && file !== gameDir) { res.writeHead(403).end(); return; }
+  try {
+    if ((await stat(file)).isDirectory()) file = join(file, 'index.html');
+    const body = await readFile(file);
+    res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
+    res.end(body);
+  } catch {
+    res.writeHead(404).end('not found');
   }
-  const type = TYPES[extname(file)] || 'application/octet-stream';
-  res.writeHead(200, { 'content-type': type });
-  res.end(readFileSync(file));
 });
 
-server.listen(PORT, () => {
-  console.log('Slow River Duel at http://localhost:' + PORT);
-  console.log('Open ?shot=clash&seed=7 for the cover scene, ?shot=ko&seed=7 for the knockout.');
-});
+server.listen(port, () => console.log(`Lantern Dojo is running: open http://localhost:${port}/ in desktop Chrome (Ctrl+C stops)`));

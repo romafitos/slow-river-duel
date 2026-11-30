@@ -1,51 +1,41 @@
-// Slow River Duel: entry program for make.fun.
-// Copies game/ and screenshots/ from this repository into the output
-// directory, then writes dossier.json with buildDossier from the
-// kit's vendor copy. Node 22 standard library only, no network.
-// Every path is resolved from this file's own location, never from
-// the working directory, so the grader may run it from anywhere.
+// Hands in Lantern Dojo: copies game/ and screenshots/ next to this file into the output directory
+// (/output in the grader, MAKEFUN_OUTPUT_DIR elsewhere) and writes dossier.json with the kit's buildDossier.
+// Node 22 standard library only; every path is found from this file's own location, never the working directory.
 
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { mkdirSync, readdirSync, copyFileSync, writeFileSync, lstatSync } from 'node:fs';
+import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
 
-const REPO_ROOT = dirname(fileURLToPath(import.meta.url));
+const repoRoot = dirname(fileURLToPath(import.meta.url));
+const outputDir = process.env.MAKEFUN_OUTPUT_DIR || '/output'; // the grader's writable output; env override for local runs
 
-function outputDir(): string {
-  const fromEnv = process.env.MAKEFUN_OUTPUT_DIR;
-  if (fromEnv && fromEnv.length > 0) return fromEnv;
-  return '/output';
+const DOSSIER_CAPS = {
+  text_max_bytes: 163840,
+  screenshots: { max: 4, max_bytes: 262144 },
+  game_max_files: 993,
+  game_max_bytes: 48 * 1024 * 1024,
+  game_path_max_bytes: 1000,
+};
+
+// Copy a directory tree file by file in sorted order (plain files and folders only).
+function copyTree(from: string, to: string): number {
+  mkdirSync(to, { recursive: true });
+  let count = 0;
+  const names = readdirSync(from).sort();
+  for (const name of names) {
+    const src = join(from, name);
+    const dst = join(to, name);
+    const info = lstatSync(src);
+    if (info.isSymbolicLink()) throw new Error(`refusing symlink ${src}`);
+    if (info.isDirectory()) count += copyTree(src, dst);
+    else if (info.isFile()) { copyFileSync(src, dst); count++; }
+  }
+  return count;
 }
 
-function copyEntryTree(outDir: string): void {
-  const gameSrc = join(REPO_ROOT, 'game');
-  const shotsSrc = join(REPO_ROOT, 'screenshots');
-  if (!existsSync(gameSrc)) throw new Error('main.ts: game/ is missing from the repository');
-  if (!existsSync(shotsSrc)) throw new Error('main.ts: screenshots/ is missing from the repository');
-  mkdirSync(outDir, { recursive: true });
-  rmSync(join(outDir, 'game'), { recursive: true, force: true });
-  rmSync(join(outDir, 'screenshots'), { recursive: true, force: true });
-  rmSync(join(outDir, 'dossier.json'), { force: true });
-  cpSync(gameSrc, join(outDir, 'game'), { recursive: true });
-  cpSync(shotsSrc, join(outDir, 'screenshots'), { recursive: true });
-}
-
-function main(): void {
-  const outDir = outputDir();
-  copyEntryTree(outDir);
-  // The caps below are the bounty's gate caps: text 160 KiB, at most
-  // four screenshots of at most 256 KiB each, game/ at most 993
-  // entries and 48 MiB, paths at most 1000 bytes. Passing them here
-  // makes this program fail exactly where the scorer would.
-  const dossier = buildDossier(outDir, {
-    text_max_bytes: 163840,
-    screenshots: { max: 4, max_bytes: 262144 },
-    game_max_files: 993,
-    game_max_bytes: 50331648,
-    game_path_max_bytes: 1000,
-  });
-  writeFileSync(join(outDir, 'dossier.json'), dossier);
-}
-
-main();
+const gameFiles = copyTree(join(repoRoot, 'game'), join(outputDir, 'game'));
+const shotFiles = copyTree(join(repoRoot, 'screenshots'), join(outputDir, 'screenshots'));
+const dossier = buildDossier(outputDir, DOSSIER_CAPS);
+writeFileSync(join(outputDir, 'dossier.json'), dossier);
+console.log(`Lantern Dojo: ${gameFiles} game files, ${shotFiles} screenshots, dossier ${dossier.length} bytes -> ${outputDir}`);

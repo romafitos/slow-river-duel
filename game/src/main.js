@@ -1,277 +1,196 @@
-/* Boot and game loop. The game runs on a fixed step of one sixtieth
-   of a second, whatever the display refreshes at, so a recorded
-   sequence of inputs always replays the same match. Screens flow
-   title to select to fight to match end, and back to fight on
-   rematch. With ?shot=<name>&seed=<n> in the address, the game
-   instead plays one scripted scene from the shots file and freezes
-   on its final frame, which is how the screenshots are taken. */
+// Entry point: sets up the renderer, switches between fighter select and the fight, runs the fixed 60 Hz simulation
+// loop, and routes simulation events to sparks, HUD and sound. ?shot=<name>&seed=<n> hands over to shotDirector.js.
 
-import { VIEW_W, VIEW_H, GROUND_Y } from './config.js';
-import { makeRng } from './random.js';
-import { createFighter, updateFighter, faceOpponent } from './fighters.js';
-import { resolveCombat } from './combat.js';
-import { makeBrain } from './aiOpponent.js';
-import { KeyboardInput, blankInput } from './input.js';
-import { createRoundState, startRound, updateRounds } from './rounds.js';
-import { ParticleSystem } from './particles.js';
+import * as THREE from 'three';
+import { buildArena } from './arenaBuilder.js';
+import { lightArena } from './lighting.js';
+import { buildFighterModel, poseFighter } from './fighterRig.js';
+import { HitSparks } from './hitSparks.js';
+import { CameraDirector } from './cameraDirector.js';
+import { HudOverlay } from './hudOverlay.js';
+import { TrainingOverlay } from './trainingOverlay.js';
+import { SelectScreen, LINEUP_X } from './selectScreen.js';
+import { KeyboardReader } from './inputBuffer.js';
+import { CpuOpponent } from './cpuOpponent.js';
+import { Match } from './roundFlow.js';
 import { SoundSynth } from './soundSynth.js';
-import { drawGame } from './render.js';
-import { SHOT_DEFS } from './shots.js';
+import { seededRandom } from './seededRandom.js';
+import { ROSTER } from './fighterRoster.js';
+import { runShot } from './shotDirector.js';
 
-export const STEP_MS = 1000 / 60;
+const STEP_MS = 1000 / 60;
+const idleRaw = () => ({ left: false, right: false, up: false, block: false, presses: [] });
 
-export function createGame(seed) {
-  const rng = makeRng(seed || 20261129);
-  const game = {
-    frame: 0,
-    seed: seed || 20261129,
-    rng,
-    screen: 'title',
-    mode: 'cpu',
-    p1: createFighter('heron', 460, 1),
-    p2: createFighter('tortoise', 820, -1),
-    particles: new ParticleSystem(),
-    floaters: [],
-    rounds: createRoundState(),
-    hitstop: 0,
-    shake: 0,
-    sounds: new SoundSynth(),
-    ai: makeBrain({ reactionFrames: 12, aggression: 0.55 }),
-    aiRng: makeRng((seed || 20261129) + 77),
-    p1Pick: null,
-    p2Pick: null,
-    frozen: false,
-    shotName: null,
-  };
-  return game;
-}
-
-export function startFight(game) {
-  const p1Kind = game.p1Pick || 'heron';
-  let p2Kind;
-  if (game.mode === 'cpu') {
-    p2Kind = p1Kind === 'heron' ? 'tortoise' : 'heron';
-  } else {
-    p2Kind = game.p2Pick || (p1Kind === 'heron' ? 'tortoise' : 'heron');
+export class FightApp {
+  constructor() {
+    this.canvas = document.getElementById('view');
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, preserveDrawingBuffer: true });
+    this.renderer.setPixelRatio(1);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.camera = new THREE.PerspectiveCamera(34, 16 / 9, 0.1, 200);
+    this.director = new CameraDirector(this.camera);
+    this.hud = new HudOverlay(document.getElementById('hud'));
+    this.fdPanel = document.getElementById('framedata');
+    this.sound = new SoundSynth();
+    this.rng = seededRandom(1);
+    this.tick = 0;
+    this.mode = 'select';
+    this.paused = false;
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
   }
-  game.p1 = createFighter(p1Kind, 460, 1);
-  game.p2 = createFighter(p2Kind, 820, -1);
-  game.rounds = createRoundState();
-  game.particles.clear();
-  game.floaters.length = 0;
-  game.hitstop = 0;
-  game.shake = 0;
-  game.screen = 'fight';
-  startRound(game);
-  game.sounds.roundStart();
-}
 
-export function rematch(game) {
-  game.p1.wins = 0;
-  game.p2.wins = 0;
-  game.rounds = createRoundState();
-  game.particles.clear();
-  game.floaters.length = 0;
-  game.screen = 'fight';
-  startRound(game);
-}
+  resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    this.width = w; this.height = h;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
 
-export function stepGame(game, input1, input2) {
-  game.frame += 1;
-  if (game.hitstop > 0) {
-    game.hitstop -= 1;
-    game.particles.update();
-    updateFloaters(game);
-    return;
+  loadArena(id, seed = 7) {
+    this.scene = new THREE.Scene();
+    this.arena = buildArena(id, seededRandom(seed));
+    this.scene.add(this.arena.group);
+    lightArena(this.scene, this.arena, this.renderer);
+    this.sparks = new HitSparks(this.scene);
+    this.training = new TrainingOverlay(this.scene, this.fdPanel);
+    this.training.setEnabled(false);
   }
-  if (game.screen !== 'fight') {
-    game.particles.update();
-    updateFloaters(game);
-    return;
-  }
-  const live = game.rounds.phase === 'fight';
-  const eff1 = live ? input1 : blankInput();
-  const eff2 = live ? input2 : blankInput();
-  faceOpponent(game.p1, game.p2);
-  faceOpponent(game.p2, game.p1);
-  updateFighter(game.p1, eff1, game.p2);
-  updateFighter(game.p2, eff2, game.p1);
-  if (live) resolveCombat(game);
-  updateRounds(game);
-  spawnRiverRipples(game);
-  if (game.rounds.phase === 'matchEnd' && game.screen === 'fight') {
-    game.screen = 'end';
-  }
-  if (game.shake > 0) game.shake = Math.max(0, game.shake - 0.55);
-  game.particles.update();
-  updateFloaters(game);
-}
 
-function updateFloaters(game) {
-  for (let i = game.floaters.length - 1; i >= 0; i -= 1) {
-    const f = game.floaters[i];
-    f.life -= 1;
-    if (f.life <= 0) game.floaters.splice(i, 1);
+  showSelect() {
+    this.mode = 'select';
+    this.loadArena('dojo');
+    this.lineup = ROSTER.map((def, i) => {
+      const m = buildFighterModel(def);
+      this.scene.add(m.root);
+      return m;
+    });
+    this.hud.hide(true);
+    if (!this.select) this.select = new SelectScreen(document.getElementById('select'), (cfg) => this.startFight(cfg));
+    this.select.show(true);
   }
-}
 
-/* The river answers movement: a fighter sliding, walking or lunging
-   on the ground stirs a ripple on the water at their feet, and
-   landing from a jump splashes twice. Seeded through the game rng,
-   so scripted shots stay reproducible. */
-function spawnRiverRipples(game) {
-  if (game.screen !== 'fight') return;
-  for (const f of [game.p1, game.p2]) {
-    const dx = f.x - f.prevX;
-    f.prevX = f.x;
-    if (f.onGround && Math.abs(dx) > 0.3 && game.frame % 4 === 0) {
-      game.particles.ripple(f.x - f.facing * 24, GROUND_Y - 8, game.rng);
+  poseLineup() {
+    this.lineup.forEach((m, i) => {
+      const picked = this.select.cursor[0] === i || this.select.cursor[1] === i;
+      const fake = { x: LINEUP_X[i], y: 0, facing: 1, side: i % 2, state: 'idle', stateFrame: 30 + this.tick, attack: null, flash: 0, armorFlash: 0, meter: picked ? 100 : 0 };
+      poseFighter(m, fake, this.tick + i * 13);
+      m.body.rotation.y = -Math.PI / 2 + 0.75;
+    });
+    this.camera.position.set(0, 1.3, 13.5);
+    this.camera.lookAt(0, 0.6, 0);
+  }
+
+  startFight(cfg, seed = 1) {
+    this.cfg = cfg;
+    this.mode = 'fight';
+    this.select && this.select.show(false);
+    this.loadArena(cfg.arena);
+    this.match = new Match(cfg.p1, cfg.p2, cfg.arena);
+    this.models = this.match.fighters.map((f) => { const m = buildFighterModel(f.def); this.scene.add(m.root); return m; });
+    this.rng = seededRandom(seed);
+    this.cpu = cfg.mode === 'cpu' ? new CpuOpponent(this.rng, 2) : null;
+    this.training.setEnabled(cfg.mode === 'training');
+    if (cfg.mode === 'training') { this.match.phase = 'fight'; this.match.phaseFrame = 40; }
+    this.hud.hide(false);
+    this.hud.setup(this.match, cfg.mode);
+    this.director.update(this.match.fighters, 0, 0, true);
+  }
+
+  // One simulation frame with the given raw inputs, then all the per-frame effects.
+  stepSim(raws) {
+    const m = this.match;
+    this.tick++;
+    m.step(raws);
+    for (const e of m.events) {
+      if (e.type === 'hit') this.sparks.hit(e.x, e.y, m.fighters[e.side].def.colors.trim, e.heavy || e.combo >= 3, this.rng);
+      if (e.type === 'block') this.sparks.block(e.x, e.y, m.fighters[e.side].facing);
     }
-    if (f.onGround && f._wasAir) {
-      game.particles.ripple(f.x - 20, GROUND_Y - 8, game.rng);
-      game.particles.ripple(f.x + 20, GROUND_Y - 8, game.rng);
+    this.sparks.tick();
+    m.fighters.forEach((f, i) => this.sparks.updateArc(f, f.def.colors.trim));
+    this.hud.onEvents(m, m.events, this.camera);
+    if (this.cfg.mode === 'training') this.keepTrainingAlive();
+    this.arena.animate(this.tick);
+    return m.events;
+  }
+
+  keepTrainingAlive() {
+    const m = this.match;
+    m.clock = 99 * 60;
+    for (const f of m.fighters) {
+      if (f.state === 'ko') { f.state = 'idle'; f.hp = f.def.maxHp; }
+      if (f.comboTaken === 0 && f.hp < f.def.maxHp * 0.3) f.hp = f.def.maxHp;
+      f.meter = Math.max(f.meter, 50);
     }
-    f._wasAir = !f.onGround;
-  }
-}
-
-/* Boot and loop, part two: reading the keyboard and mouse per screen,
-   running the fixed-step loop, and the scripted-shot runner. */
-
-function readFightInputs(game, keyboard) {
-  const in1 = keyboard.playerOne();
-  let in2;
-  if (game.mode === 'cpu') {
-    in2 = game.ai(game.p2, game.p1, game.aiRng);
-  } else {
-    in2 = keyboard.playerTwo();
-  }
-  return { in1, in2 };
-}
-
-function pointIn(x, y, rx, ry, rw, rh) {
-  return x >= rx && x <= rx + rw && y >= ry && y <= ry + rh;
-}
-
-function handleScreenInput(game, keyboard) {
-  const pressed = keyboard.pressed;
-  const clicked = keyboard.consumeClick();
-  game.sounds.unlock();
-
-  if (pressed.has('KeyN')) {
-    game.sounds.toggleMute();
+    if (m.phase !== 'fight') { m.phase = 'fight'; m.phaseFrame = 40; m.wins = [0, 0]; }
   }
 
-  if (game.screen === 'title') {
-    const onButton = clicked && pointIn(keyboard.mouseX, keyboard.mouseY, 450, 500, 380, 62);
-    if (pressed.has('Enter') || pressed.has('Space') || onButton) {
-      game.screen = 'select';
-      game.sounds.select();
+  // draw = false poses fighters, moves the camera and updates the HUD but skips the WebGL draw, so a screenshot
+  // scene can run its frames quickly and only draw the last one.
+  renderNow(snap = false, draw = true) {
+    if (this.mode === 'select') { this.poseLineup(); this.arena.animate(this.tick); }
+    else {
+      this.match.fighters.forEach((f, i) => poseFighter(this.models[i], f, this.tick));
+      this.director.update(this.match.fighters, this.match.shake, this.tick, snap);
+      this.training.update(this.match);
+      this.hud.render(this.match, this.camera, this.width, this.height, { training: this.cfg.mode === 'training' });
     }
-    return;
+    if (draw === true) this.renderer.render(this.scene, this.camera);
   }
 
-  if (game.screen === 'select') {
-    if (pressed.has('Digit1')) game.mode = 'cpu';
-    if (pressed.has('Digit2')) game.mode = '2p';
-    if (pressed.has('KeyF')) game.p1Pick = 'heron';
-    if (pressed.has('KeyG')) game.p1Pick = 'tortoise';
-    if (pressed.has('Comma')) game.p2Pick = 'heron';
-    if (pressed.has('Period')) game.p2Pick = 'tortoise';
-    if (clicked) {
-      if (pointIn(keyboard.mouseX, keyboard.mouseY, 200, 160, 380, 400)) game.p1Pick = 'heron';
-      if (pointIn(keyboard.mouseX, keyboard.mouseY, 700, 160, 380, 400)) {
-        if (game.mode === '2p') game.p2Pick = 'tortoise';
-        else game.p1Pick = 'tortoise';
+  readInputs() {
+    const kb = this.kb;
+    const raws = [kb.rawFor(1), this.cpu ? this.cpu.think(this.match.fighters[1], this.match.fighters[0]) : kb.rawFor(2)];
+    if (this.cfg.mode === 'training') raws[1] = { ...idleRaw(), block: kb.held.has('ArrowDown') || this.match.fighters[1].comboTaken > 0 };
+    return raws;
+  }
+
+  play() {
+    this.kb = new KeyboardReader(window);
+    const wake = () => this.sound.wake();
+    window.addEventListener('keydown', wake);
+    window.addEventListener('pointerdown', wake);
+    window.addEventListener('pointerdown', () => { if (this.mode === 'fight' && this.match.phase === 'matchEnd') this.rematch(); });
+    this.showSelect();
+    let last = performance.now();
+    let acc = 0;
+    const frame = (now) => {
+      acc += Math.min(100, now - last);
+      last = now;
+      while (acc >= STEP_MS) {
+        acc -= STEP_MS;
+        this.update();
+        this.kb.endFrame();
       }
-      if (pointIn(keyboard.mouseX, keyboard.mouseY, 450, 640, 380, 52) && game.p1Pick) {
-        startFight(game);
-        return;
-      }
-    }
-    const ready = game.p1Pick && (game.mode === 'cpu' || game.p2Pick);
-    if (pressed.has('Enter') && ready) {
-      startFight(game);
-    }
-    return;
-  }
-
-  if (game.screen === 'end') {
-    const onButton = clicked && pointIn(keyboard.mouseX, keyboard.mouseY, 450, 606, 380, 62);
-    if (pressed.has('KeyR') || pressed.has('Enter') || onButton) {
-      rematch(game);
-    }
-  }
-}
-
-export function runShot(game, name) {
-  const def = SHOT_DEFS[name];
-  if (!def) return false;
-  game.shotName = name;
-  game.rng = makeRng(game.seed);
-  game.aiRng = makeRng(game.seed + 77);
-  def.setup(game);
-  for (let frame = 0; frame < def.frames; frame += 1) {
-    const inputs = def.script(frame, game);
-    stepGame(game, inputs.p1, inputs.p2);
-  }
-  game.frozen = true;
-  return true;
-}
-
-export function boot() {
-  const canvas = document.getElementById('game');
-  const ctx = canvas.getContext('2d');
-  const params = new URLSearchParams(window.location.search);
-  const shotName = params.get('shot');
-  const seed = parseInt(params.get('seed') || '7', 10) || 7;
-  const game = createGame(seed);
-  const keyboard = new KeyboardInput();
-  keyboard.attach(canvas);
-
-  window.__slowRiver = {
-    game, keyboard, stepGame, startFight, rematch, runShot, makeBrain,
-    version: 'slow-river-duel-r1',
-  };
-
-  if (shotName && SHOT_DEFS[shotName]) {
-    runShot(game, shotName);
-    drawGame(ctx, game);
-    return { game, keyboard };
-  }
-
-  let last = performance.now();
-  let acc = 0;
-  function frame(now) {
+      this.renderNow();
+      requestAnimationFrame(frame);
+    };
     requestAnimationFrame(frame);
-    const elapsed = Math.min(100, now - last);
-    last = now;
-    acc += elapsed;
-    let guard = 0;
-    while (acc >= STEP_MS && guard < 5) {
-      acc -= STEP_MS;
-      guard += 1;
-      if (!game.frozen) {
-        handleScreenInput(game, keyboard);
-        if (game.screen === 'fight') {
-          const inputs = readFightInputs(game, keyboard);
-          stepGame(game, inputs.in1, inputs.in2);
-        } else {
-          stepGame(game, blankInput(), blankInput());
-        }
-        keyboard.endFrame();
-      }
-    }
-    drawGame(ctx, game);
   }
-  requestAnimationFrame(frame);
-  return { game, keyboard };
+
+  update() {
+    if (this.mode === 'select') { this.tick++; this.select.handleKeys(this.kb); return; }
+    const kb = this.kb;
+    if (kb.wasPressed('Escape')) { this.showSelect(); return; }
+    if (kb.wasPressed('KeyP')) this.paused = !this.paused;
+    if (this.paused) return;
+    if (this.match.phase === 'matchEnd' && kb.wasPressed('Enter')) { this.rematch(); return; }
+    const events = this.stepSim(this.readInputs());
+    this.sound.play(events);
+  }
+
+  rematch() {
+    this.match.rematch();
+    this.hud.setup(this.match, this.cfg.mode);
+  }
 }
 
-if (typeof document !== 'undefined') {
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', boot);
-  } else {
-    boot();
-  }
-}
+const app = new FightApp();
+window.__app = app;
+const params = new URLSearchParams(location.search);
+if (params.get('shot')) runShot(app, params.get('shot'), Number(params.get('seed') || 1));
+else app.play();
